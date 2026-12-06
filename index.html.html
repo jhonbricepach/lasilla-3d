@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>La Silla Pronóstico 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#070b14;color:#e8eefc;font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden}
+*{box-sizing:border-box;min-width:0}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#top{position:fixed;left:0;right:0;top:0;padding:10px 12px 18px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;background:linear-gradient(#070b14f2,#070b1400)}
+h1{font-size:16px;margin:0}
+.sub{font-size:12px;opacity:.7}
+#leg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;justify-content:flex-end;max-width:60%}
+#leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+#bot{position:fixed;left:0;right:0;bottom:0;padding:18px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#070b1400,#070b14f5 22%)}
+#when{font-weight:600;margin-bottom:6px;font-size:15px}
+#info{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:6px}
+.k{background:#111a2ccc;border-radius:8px;padding:5px 8px}
+.k b{display:block;font-size:17px;white-space:nowrap}
+.k span{font-size:11px;opacity:.7}
+input[type=range]{width:100%;height:34px;accent-color:#28c8ff}
+#views{display:flex;gap:6px}
+button{flex:1;background:#18243d;color:#e8eefc;border:0;border-radius:8px;padding:10px 6px;font:inherit;min-height:42px}
+button.on{background:#28c8ff;color:#06101e;font-weight:600}
+#msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#070b14}
+#msg[hidden]{display:none}
+@media(min-width:900px){#bot{left:auto;width:520px;right:12px;bottom:12px;border-radius:14px;background:#070b14e6;padding:12px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="top">
+  <div><h1>La Silla · pronóstico 3D</h1><div class="sub" id="upd">29.25°S 70.74°W · 2294 m</div></div>
+  <div id="leg">
+    <span><i style="background:linear-gradient(90deg,#3a5bff,#22c55e,#d9e021,#ff7a1a)"></i>Temp.</span>
+    <span><i style="background:#c9d3e6"></i>Nubes</span>
+    <span><i style="background:#3b6cff"></i>Lluvia</span>
+    <span><i style="background:#28c8ff"></i>Viento</span>
+    <span><i style="background:#7f8fb0"></i>Ráfaga</span>
+    <span><i style="background:#e8e05a;opacity:.6"></i>Día</span>
+  </div>
+</div>
+<div id="bot">
+  <div id="when">—</div>
+  <div id="info"></div>
+  <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button></div>
+</div>
+<div id="msg">Cargando pronóstico…</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const LAT=-29.254, LON=-70.740, ELEV=2294;
+const API='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&elevation='+ELEV+
+  '&hourly=temperature_2m,precipitation,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day'+
+  '&wind_speed_unit=kmh&timezone=America%2FSantiago&forecast_days=5';
+const DIAS=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const DIAS_L=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const RUMBO=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
+const $=id=>document.getElementById(id);
+const msg=$('msg');
+
+if(typeof THREE==='undefined'||!THREE.OrbitControls){
+  msg.textContent='No se pudo cargar el motor 3D. Revisa la conexión a internet y vuelve a abrir la página.';
+}else{
+
+const DX=0.5, TS=0.25, TBASE=5, WS=0.12;   // escalas: 0.5 por hora, temp (t+5)*0.25, viento km/h*0.12
+const ZT0=-7, ZT1=-3, ZP=-1.8, ZG=1.2, ZS=2.8, ZA=2;
+
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x070b14);
+const cam=new THREE.PerspectiveCamera(45,1,0.1,600);
+const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495; ctl.minDistance=6; ctl.maxDistance=260;
+scene.add(new THREE.AmbientLight(0xffffff,0.6));
+const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(12,30,22); scene.add(sun);
+
+let world=new THREE.Group(); scene.add(world);
+let data=null, N=0, X0=0, W=0, cursor=null, cur=0, view='3d';
+
+const xOf=i=>X0+i*DX;
+const narrow=()=>innerWidth/innerHeight<1;
+
+function tcol(t){
+  const st=[[-5,0x3a5bff],[5,0x19c3c3],[12,0x22c55e],[20,0xd9e021],[28,0xff7a1a]];
+  if(t<=st[0][0])return new THREE.Color(st[0][1]);
+  for(let k=1;k<st.length;k++){ if(t<=st[k][0]){const f=(t-st[k-1][0])/(st[k][0]-st[k-1][0]);return new THREE.Color(st[k-1][1]).lerp(new THREE.Color(st[k][1]),f);} }
+  return new THREE.Color(st[st.length-1][1]);
+}
+function label(txt,size,color){
+  const c=document.createElement('canvas'),g=c.getContext('2d'),f=48,fnt='600 '+f+'px system-ui,sans-serif';
+  g.font=fnt; c.width=Math.ceil(g.measureText(txt).width)+16; c.height=f+16;
+  g.font=fnt; g.fillStyle=color||'#e8eefc'; g.textBaseline='middle'; g.fillText(txt,8,c.height/2);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+  s.scale.set(size*c.width/c.height,size,1); return s;
+}
+function put(o,x,y,z){o.position.set(x,y,z);world.add(o);return o;}
+function line(pts,color,op){
+  const g=new THREE.BufferGeometry().setFromPoints(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
+  const l=new THREE.Line(g,new THREE.LineBasicMaterial({color,transparent:op<1,opacity:op}));
+  world.add(l); return l;
+}
+function wall(arr,z,color,op){
+  const pos=[],idx=[];
+  for(let i=0;i<N;i++){ pos.push(xOf(i),arr[i]*WS,z, xOf(i),0,z); if(i){const a=(i-1)*2,b=i*2; idx.push(a,a+1,b, b,a+1,b+1);} }
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx);
+  world.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false})));
+  line(arr.map((v,i)=>[xOf(i),v*WS,z]),color,1);
+}
+function dayOf(t){const d=new Date(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10));return d;}
+
+function build(){
+  scene.remove(world); world=new THREE.Group(); scene.add(world);
+  const h=data.hourly; N=h.time.length; X0=-(N-1)*DX/2; W=(N-1)*DX;
+  $('hr').max=N-1;
+
+  // piso y bandas de día
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(W+6,15),new THREE.MeshLambertMaterial({color:0x0e1626}));
+  fl.rotation.x=-Math.PI/2; put(fl,0,-0.03,-1);
+  const dm=new THREE.MeshBasicMaterial({color:0xe8e05a,transparent:true,opacity:0.16,depthWrite:false});
+  let s=-1;
+  for(let i=0;i<=N;i++){
+    const d=i<N&&h.is_day[i];
+    if(d&&s<0)s=i;
+    if(!d&&s>=0){const a=xOf(s)-DX/2,b=xOf(i-1)+DX/2,m=new THREE.Mesh(new THREE.PlaneGeometry(b-a,15),dm);m.rotation.x=-Math.PI/2;put(m,(a+b)/2,0,-1);s=-1;}
+  }
+
+  // líneas de medianoche, etiquetas de día y hora
+  for(let i=0;i<N;i++){
+    const hr=+h.time[i].slice(11,13), x=xOf(i);
+    if(hr===0) line([[x,0.01,-8.5],[x,0.01,6.5],[x,12.5,-8.5]].slice(0,2),0x3a4a6a,1);
+    if(hr===12){const d=dayOf(h.time[i]);put(label(DIAS[d.getDay()]+' '+d.getDate(),0.75,'#ffffff'),x,0.4,7.3);}
+    if(hr%6===0&&hr) put(label(String(hr).padStart(2,'0'),0.42,'#8fa0c0'),x,0.2,6.4);
+  }
+
+  // temperatura: cinta con relieve
+  const pos=[],col=[],idx=[];
+  for(let i=0;i<N;i++){
+    const t=h.temperature_2m[i], x=xOf(i), y=Math.max(0.05,(t+TBASE)*TS), c=tcol(t);
+    pos.push(x,y,ZT0, x,y,ZT1, x,0,ZT1);
+    col.push(c.r,c.g,c.b, c.r,c.g,c.b, c.r*0.3,c.g*0.3,c.b*0.3);
+    if(i){const a=(i-1)*3,b=i*3; idx.push(a,a+1,b, b,a+1,b+1, a+1,a+2,b+1, b+1,a+2,b+2);}
+  }
+  const tg=new THREE.BufferGeometry();
+  tg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  tg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  tg.setIndex(idx); tg.computeVertexNormals();
+  world.add(new THREE.Mesh(tg,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})));
+  line(h.temperature_2m.map((t,i)=>[xOf(i),(t+TBASE)*TS+0.02,ZT1]),0xff5a1a,1);
+  for(const t of [0,10,20,30]){
+    const y=(t+TBASE)*TS;
+    line([[X0,y,ZT0-0.05],[X0+W,y,ZT0-0.05]],0x2a3956,0.8);
+    put(label(t+'°',0.5,'#ff9a6a'),X0-1.1,y,ZT0);
+  }
+  // máxima y mínima de cada día
+  const byDay={};
+  h.time.forEach((t,i)=>{const k=t.slice(0,10);(byDay[k]=byDay[k]||[]).push(i);});
+  for(const k in byDay){
+    const ii=byDay[k]; if(ii.length<6)continue;
+    let mx=ii[0],mn=ii[0];
+    for(const i of ii){if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;if(h.temperature_2m[i]<h.temperature_2m[mn])mn=i;}
+    put(label(Math.round(h.temperature_2m[mx])+'°',0.7,'#ffd2b8'),xOf(mx),(h.temperature_2m[mx]+TBASE)*TS+0.8,(ZT0+ZT1)/2);
+    put(label(Math.round(h.temperature_2m[mn])+'°',0.6,'#8fb4ff'),xOf(mn),(h.temperature_2m[mn]+TBASE)*TS+0.6,ZT1+0.3);
+  }
+
+  // nubes en tres capas
+  const cg=new THREE.SphereGeometry(1,14,10);
+  const cm=[0,1,2,3,4,5].map(k=>new THREE.MeshLambertMaterial({color:0xd5dcea,transparent:true,opacity:0.14+k*0.13,depthWrite:false}));
+  const layers=[['cloud_cover_low',9],['cloud_cover_mid',10.6],['cloud_cover_high',12.2]];
+  for(let i=0;i<N;i+=2) for(const [k,y] of layers){
+    const v=h[k][i]; if(v==null||v<10)continue;
+    const r=0.45+v/100*0.9, m=new THREE.Mesh(cg,cm[Math.min(5,Math.floor(v/17))]);
+    m.scale.set(r*1.3,r*0.55,r*1.7);
+    put(m,xOf(i),y+((i*7)%3)*0.15,(ZT0+ZT1)/2+((i*13)%5-2)*0.35);
+  }
+  put(label('Nubes',0.55,'#c9d3e6'),X0-1.6,10.6,(ZT0+ZT1)/2);
+
+  // lluvia
+  const pg=new THREE.BoxGeometry(DX*0.8,1,0.9), pm=new THREE.MeshLambertMaterial({color:0x3b6cff});
+  for(let i=0;i<N;i++){const p=h.precipitation[i]; if(p>0){const hh=Math.max(0.08,p*2),m=new THREE.Mesh(pg,pm);m.scale.y=hh;put(m,xOf(i),hh/2,ZP);}}
+  put(label('Lluvia',0.5,'#8fa8ff'),X0-1.6,0.4,ZP);
+
+  // viento: escala, ráfagas, velocidad y flechas
+  for(const v of [10,20,30,40,50]){
+    line([[X0,v*WS,ZG-0.6],[X0+W,v*WS,ZG-0.6]],0x22304a,0.9);
+    put(label(v+' km/h',0.42,'#7fdcff'),X0-1.5,v*WS,ZG-0.6);
+  }
+  wall(h.wind_gusts_10m,ZG,0x7f8fb0,0.3);
+  wall(h.wind_speed_10m,ZS,0x28c8ff,0.62);
+  const cone=new THREE.ConeGeometry(0.2,0.75,12), up=new THREE.Vector3(0,1,0);
+  const am={g:new THREE.MeshLambertMaterial({color:0x4ade80}),y:new THREE.MeshLambertMaterial({color:0xfacc15}),r:new THREE.MeshLambertMaterial({color:0xef4444})};
+  for(let i=0;i<N;i+=3){
+    const th=(h.wind_direction_10m[i]+180)*Math.PI/180, ms=h.wind_speed_10m[i]/3.6;
+    const m=new THREE.Mesh(cone,ms>18?am.r:ms>=14?am.y:am.g);
+    m.quaternion.setFromUnitVectors(up,new THREE.Vector3(Math.sin(th),0,-Math.cos(th)));
+    put(m,xOf(i),Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8,ZA);
+  }
+  put(label('N ↑',0.55,'#ffffff'),X0+W+1.6,0.3,-7.5);
+
+  // cursor de la hora elegida
+  cursor=new THREE.Group();
+  const cp=new THREE.Mesh(new THREE.PlaneGeometry(15,13.5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.07,side:THREE.DoubleSide,depthWrite:false}));
+  cp.rotation.y=Math.PI/2; cp.position.set(0,6.75,-1); cursor.add(cp);
+  const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
+  cursor.add(cl); world.add(cursor);
+}
+
+function nowIndex(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const k=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':00';
+  const i=data.hourly.time.indexOf(k); return i<0?0:i;
+}
+function card(v,l){return '<div class="k"><b>'+v+'</b><span>'+l+'</span></div>';}
+function setHour(i,move){
+  const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
+  const dxs=xOf(i)-(cursor?cursor.position.x:0);
+  cur=i; $('hr').value=i; cursor.position.x=xOf(i);
+  if(move!==false&&narrow()&&view!=='arriba'){ctl.target.x+=dxs;cam.position.x+=dxs;}
+  const t=h.time[i], d=dayOf(t);
+  $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
+  const dir=h.wind_direction_10m[i], ws=h.wind_speed_10m[i], ms=ws/3.6;
+  const est=ms>18?'cerrar':ms>=14?'precaución':'normal';
+  $('info').innerHTML=
+    card(h.temperature_2m[i].toFixed(1)+' °C','Temperatura')+
+    card(Math.round(ws)+' km/h','Viento · '+ms.toFixed(1)+' m/s')+
+    card(Math.round(h.wind_gusts_10m[i])+' km/h','Ráfaga')+
+    card(RUMBO[Math.round(dir/22.5)%16]+' '+Math.round(dir)+'°','Dirección (desde)')+
+    card(Math.round(h.cloud_cover_low[i])+'/'+Math.round(h.cloud_cover_mid[i])+'/'+Math.round(h.cloud_cover_high[i])+'%','Nubes baja/media/alta')+
+    card(h.precipitation[i].toFixed(1)+' mm','Lluvia · estado '+est);
+}
+
+function setView(v){
+  view=v;
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
+  const fitW=narrow()?24:W+8;
+  const dist=Math.max((fitW/2)/hf, 9/vf);
+  const cx=narrow()?xOf(cur):0;
+  if(v==='3d'){ctl.target.set(cx,2.5,-1);cam.position.set(cx,2.5+dist*0.72,-1+dist*0.72);}
+  if(v==='frente'){ctl.target.set(cx,5.5,0);cam.position.set(cx,6,dist);}
+  if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
+  scene.fog=new THREE.Fog(0x070b14,dist+25,dist+120);
+  ctl.update();
+}
+
+function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(data)setView(view);}
+addEventListener('resize',resize);
+
+async function load(first){
+  try{
+    const r=await fetch(API); if(!r.ok)throw new Error('HTTP '+r.status);
+    const keep=data?data.hourly.time[cur]:null;
+    data=await r.json(); build();
+    let i=keep?data.hourly.time.indexOf(keep):-1; if(i<0)i=nowIndex();
+    resize(); setHour(i,false); setView(view);
+    const n=new Date();
+    $('upd').textContent='2294 m · actualizado '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+' · modelo Open-Meteo';
+    msg.hidden=true;
+  }catch(e){
+    if(first||!data){msg.hidden=false;msg.textContent='No se pudo obtener el pronóstico ('+e.message+'). Reintentando en 1 minuto…';setTimeout(()=>load(true),60000);}
+  }
+}
+
+$('hr').addEventListener('input',e=>setHour(+e.target.value));
+document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
+
+(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);})();
+resize(); load(true);
+setInterval(()=>load(false),30*60*1000);
+}
+}
+</script>
+</body>
+</html>
