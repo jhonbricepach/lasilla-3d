@@ -39,6 +39,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
     <span><i style="background:#28c8ff"></i>Viento</span>
     <span><i style="background:#7f8fb0"></i>Ráfaga</span>
     <span><i style="background:#e8e05a;opacity:.6"></i>Día</span>
+    <span>Flechas: <i style="background:#4ade80"></i>&lt;10 <i style="background:#3b82f6"></i>10–15 <i style="background:#ef4444"></i>&gt;15 m/s</span>
   </div>
 </div>
 <div id="bot">
@@ -68,6 +69,7 @@ if(typeof THREE==='undefined'||!THREE.OrbitControls){
 }else{
 
 const DX=0.5, TS=0.25, TBASE=5, WS=0.12;   // escalas: 0.5 por hora, temp (t+5)*0.25, viento km/h*0.12
+const WIND_MID=10, WIND_HI=15;              // umbrales de color de las flechas, en m/s
 const ZT0=-7, ZT1=-3, ZP=-1.8, ZG=1.2, ZS=2.8, ZA=2;
 
 const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});
@@ -80,8 +82,65 @@ ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495;
 scene.add(new THREE.AmbientLight(0xffffff,0.6));
 const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(12,30,22); scene.add(sun);
 
+// cielo: sol y estrellas según la hora elegida (posición astronómica real para La Silla)
+const RAD=Math.PI/180, PHI=LAT*RAD, SKY_R=280;
+const SKY_NIGHT=new THREE.Color(0x070b14), SKY_DAY=new THREE.Color(0x1d4473), SKY_DUSK=new THREE.Color(0x3a2a4a);
+let skyCol=SKY_NIGHT.clone();
+function glowTex(stops){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  const gr=g.createRadialGradient(64,64,0,64,64,64);stops.forEach(s=>gr.addColorStop(s[0],s[1]));
+  g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);
+}
+const sunSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex([[0,'#fffbe6'],[0.18,'#fff2a8'],[0.3,'#ffd34d'],[0.55,'rgba(255,190,60,.25)'],[1,'rgba(255,170,40,0)']]),transparent:true,depthWrite:false,fog:false}));
+sunSpr.scale.set(6,6,1); scene.add(sunSpr);
+const sunDir=new THREE.Vector3(0,1,0);
+// estrellas en coordenadas ecuatoriales (AR, declinación) aleatorias pero fijas
+const NST=1600, stRA=new Float32Array(NST), stDec=new Float32Array(NST), stMag=new Float32Array(NST);
+{let s=12345;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+ for(let k=0;k<NST;k++){stRA[k]=rnd()*2*Math.PI;stDec[k]=Math.asin(2*rnd()-1);stMag[k]=0.25+Math.pow(rnd(),3)*0.75;}}
+const stGeo=new THREE.BufferGeometry();
+stGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(NST*3),3));
+stGeo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(NST*3),3));
+const stMat=new THREE.PointsMaterial({size:2.6,sizeAttenuation:false,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false});
+const stars=new THREE.Points(stGeo,stMat); stars.frustumCulled=false; scene.add(stars);
+// vector local (x=este, y=arriba, z=-norte) de un astro con ángulo horario H y declinación d
+function altaz(H,d,out){
+  const up=Math.sin(PHI)*Math.sin(d)+Math.cos(PHI)*Math.cos(d)*Math.cos(H);
+  const east=-Math.cos(d)*Math.sin(H);
+  const north=Math.cos(PHI)*Math.sin(d)-Math.sin(PHI)*Math.cos(d)*Math.cos(H);
+  return out.set(east,up,-north);
+}
+function updateSky(i){
+  const t=data.hourly.time[i];
+  const ms=Date.UTC(+t.slice(0,4),+t.slice(5,7)-1,+t.slice(8,10),+t.slice(11,13),+t.slice(14,16))-(data.utc_offset_seconds||0)*1000;
+  const n=ms/86400000-10957.5;                       // días desde J2000
+  const g=(357.528+0.9856003*n)*RAD, L=280.460+0.9856474*n;
+  const lam=(L+1.915*Math.sin(g)+0.020*Math.sin(2*g))*RAD, eps=(23.439-0.0000004*n)*RAD;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)), dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const lst=((280.46061837+360.98564736629*n+LON)%360)*RAD;
+  altaz(lst-ra,dec,sunDir);
+  const el=Math.asin(sunDir.y)/RAD;                  // elevación solar en grados
+  // luz y color del cielo
+  const day=Math.min(1,Math.max(0,(el+2)/14)), dusk=Math.max(0,1-Math.abs(el+3)/9);
+  skyCol.copy(SKY_NIGHT).lerp(SKY_DUSK,dusk*0.8).lerp(SKY_DAY,day);
+  scene.background=skyCol; if(scene.fog)scene.fog.color.copy(skyCol);
+  sun.position.copy(sunDir).multiplyScalar(30); sun.intensity=0.25+0.6*day;
+  sunSpr.visible=el>-1.5;
+  sunSpr.material.color.setRGB(1,0.55+0.45*Math.min(1,Math.max(0,el/15)),0.35+0.65*Math.min(1,Math.max(0,el/15)));  // anaranjado cerca del horizonte
+  // estrellas: se ven cuando el sol está bajo -6° (crepúsculo), plenas bajo -15°
+  const vis=Math.min(1,Math.max(0,(-el-4)/10)); stars.visible=vis>0; stMat.opacity=vis;
+  const P=stGeo.attributes.position.array, C=stGeo.attributes.color.array, v=new THREE.Vector3();
+  for(let k=0;k<NST;k++){
+    altaz(lst-stRA[k],stDec[k],v);
+    const b=stMag[k];   // todo el fondo es cielo: la cámara mira hacia abajo y si no casi no se verían
+    P[k*3]=v.x*SKY_R;P[k*3+1]=v.y*SKY_R;P[k*3+2]=v.z*SKY_R;
+    C[k*3]=b*(0.85+0.15*(k%3===0));C[k*3+1]=b*0.92;C[k*3+2]=b*(0.9+0.1*(k%2));
+  }
+  stGeo.attributes.position.needsUpdate=true; stGeo.attributes.color.needsUpdate=true;
+}
+
 let world=new THREE.Group(); scene.add(world);
-let data=null, N=0, X0=0, W=0, cursor=null, cur=0, view='3d';
+let data=null, N=0, X0=0, W=0, cursor=null, cursorLbl=null, cur=0, view='3d';
 
 const xOf=i=>X0+i*DX;
 const narrow=()=>innerWidth/innerHeight<1;
@@ -92,10 +151,11 @@ function tcol(t){
   for(let k=1;k<st.length;k++){ if(t<=st[k][0]){const f=(t-st[k-1][0])/(st[k][0]-st[k-1][0]);return new THREE.Color(st[k-1][1]).lerp(new THREE.Color(st[k][1]),f);} }
   return new THREE.Color(st[st.length-1][1]);
 }
-function label(txt,size,color){
-  const c=document.createElement('canvas'),g=c.getContext('2d'),f=48,fnt='600 '+f+'px system-ui,sans-serif';
-  g.font=fnt; c.width=Math.ceil(g.measureText(txt).width)+16; c.height=f+16;
-  g.font=fnt; g.fillStyle=color||'#e8eefc'; g.textBaseline='middle'; g.fillText(txt,8,c.height/2);
+function label(txt,size,color,bg){
+  const c=document.createElement('canvas'),g=c.getContext('2d'),f=48,fnt='600 '+f+'px system-ui,sans-serif',pad=bg?22:8;
+  g.font=fnt; c.width=Math.ceil(g.measureText(txt).width)+pad*2; c.height=f+(bg?28:16);
+  if(bg){g.fillStyle=bg;const r=c.height/2;g.beginPath();g.moveTo(r,0);g.arcTo(c.width,0,c.width,c.height,r);g.arcTo(c.width,c.height,0,c.height,r);g.arcTo(0,c.height,0,0,r);g.arcTo(0,0,c.width,0,r);g.fill();}
+  g.font=fnt; g.fillStyle=color||'#e8eefc'; g.textBaseline='middle'; g.fillText(txt,pad,c.height/2+2);
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
   s.scale.set(size*c.width/c.height,size,1); return s;
 }
@@ -134,7 +194,7 @@ function build(){
   for(let i=0;i<N;i++){
     const hr=+h.time[i].slice(11,13), x=xOf(i);
     if(hr===0) line([[x,0.01,-8.5],[x,0.01,6.5],[x,12.5,-8.5]].slice(0,2),0x3a4a6a,1);
-    if(hr===12){const d=dayOf(h.time[i]);put(label(DIAS[d.getDay()]+' '+d.getDate(),0.75,'#ffffff'),x,0.4,7.3);}
+    if(hr===12){const d=dayOf(h.time[i]);put(label(DIAS_L[d.getDay()]+' '+d.getDate(),1.0,'#ffffff'),x,0.5,7.6);}
     if(hr%6===0&&hr) put(label(String(hr).padStart(2,'0'),0.42,'#8fa0c0'),x,0.2,6.4);
   }
 
@@ -193,10 +253,11 @@ function build(){
   wall(h.wind_gusts_10m,ZG,0x7f8fb0,0.3);
   wall(h.wind_speed_10m,ZS,0x28c8ff,0.62);
   const cone=new THREE.ConeGeometry(0.2,0.75,12), up=new THREE.Vector3(0,1,0);
-  const am={g:new THREE.MeshLambertMaterial({color:0x4ade80}),y:new THREE.MeshLambertMaterial({color:0xfacc15}),r:new THREE.MeshLambertMaterial({color:0xef4444})};
+  // verde: baja (<10 m/s) · azul: media (10–15 m/s) · rojo: sobre 15 m/s
+  const am={g:new THREE.MeshLambertMaterial({color:0x4ade80}),b:new THREE.MeshLambertMaterial({color:0x3b82f6}),r:new THREE.MeshLambertMaterial({color:0xef4444})};
   for(let i=0;i<N;i+=3){
     const th=(h.wind_direction_10m[i]+180)*Math.PI/180, ms=h.wind_speed_10m[i]/3.6;
-    const m=new THREE.Mesh(cone,ms>18?am.r:ms>=14?am.y:am.g);
+    const m=new THREE.Mesh(cone,ms>WIND_HI?am.r:ms>=WIND_MID?am.b:am.g);
     m.quaternion.setFromUnitVectors(up,new THREE.Vector3(Math.sin(th),0,-Math.cos(th)));
     put(m,xOf(i),Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8,ZA);
   }
@@ -220,6 +281,12 @@ function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
+  updateSky(i);
+  // hora visible sobre la línea del cursor
+  if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
+  const hd=dayOf(h.time[i]);
+  cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',1.1,'#06101e','#28c8ff');
+  cursorLbl.position.set(0,14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
   if(move!==false&&narrow()&&view!=='arriba'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
@@ -244,7 +311,7 @@ function setView(v){
   if(v==='3d'){ctl.target.set(cx,2.5,-1);cam.position.set(cx,2.5+dist*0.72,-1+dist*0.72);}
   if(v==='frente'){ctl.target.set(cx,5.5,0);cam.position.set(cx,6,dist);}
   if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
-  scene.fog=new THREE.Fog(0x070b14,dist+25,dist+120);
+  scene.fog=new THREE.Fog(skyCol.getHex(),dist+25,dist+120);
   ctl.update();
 }
 
@@ -270,7 +337,13 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
-(function loop(){requestAnimationFrame(loop);ctl.update();renderer.render(scene,cam);})();
+(function loop(){
+  requestAnimationFrame(loop);ctl.update();
+  stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
+  // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
+  if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
+  renderer.render(scene,cam);
+})();
 resize(); load(true);
 setInterval(()=>load(false),30*60*1000);
 }
