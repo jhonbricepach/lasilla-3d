@@ -65,6 +65,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   #hr{height:30px;margin:0 0 2px}
   #hours{margin:0 0 6px}
   button{min-height:34px;padding:6px 4px;font-size:13px}
+  #esoBtn{flex:1} #esoBtn .lg{display:none}
 }
 @media(min-width:900px){#bot{left:auto;width:520px;right:12px;bottom:12px;border-radius:14px;background:#070b14e6;padding:12px}}
 </style>
@@ -89,7 +90,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   <div id="info"></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
   <div id="hours" aria-label="Horas"></div>
-  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button id="esoBtn">Estación ESO</button></div>
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button></div>
 </div>
 <div id="esoPan" hidden>
   <div id="esoBar"><b>La Silla · MeteoMonitor ESO</b><button id="esoUpd">Actualizar</button><button id="esoClose">✕ Cerrar</button></div>
@@ -482,7 +483,7 @@ function setHour(i,move){
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
   cursorLbl.position.set(0,14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
-  if(move!==false&&narrow()&&view!=='arriba'){ctl.target.x+=dxs;cam.position.x+=dxs;}
+  if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
   const dir=h.wind_direction_10m[i], ws=h.wind_speed_10m[i], ms=ws/3.6;
@@ -498,6 +499,26 @@ function setHour(i,move){
     card(mi.when,'Luna · '+mi.whenL);
 }
 
+let autoR=40, autoT0=0, autoT=0;
+// cámara del modo Auto: gira 360° alrededor del cerro, se acerca y aleja y recorre los días
+function autoCam(now){
+  const t=(now-autoT0)/1000; autoT=now-autoT0;
+  const ang=t*0.16;                                         // una vuelta cada ~40 s
+  const zoom=0.5+0.5*Math.sin(t*0.21);                      // 0 = cerca, 1 = lejos
+  const r=autoR*(0.45+0.65*zoom), hgt=autoR*(0.22+0.38*(0.5+0.5*Math.sin(t*0.13+1.2)));
+  const tx=Math.sin(t*0.055)*W*0.38;                        // pasea a lo largo de los 5 días
+  ctl.target.set(tx,3.5,-1);
+  cam.position.set(tx+Math.sin(ang)*r,3.5+hgt,-1+Math.cos(ang)*r);
+  cam.lookAt(ctl.target);
+}
+// cualquier toque o rueda sobre la vista detiene el modo Auto y deja la cámara libre donde quedó
+function stopAuto(){
+  if(view!=='auto')return;
+  view='3d';
+  document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.remove('on'));
+}
+renderer.domElement.addEventListener('pointerdown',stopAuto);
+renderer.domElement.addEventListener('wheel',stopAuto,{passive:true});
 function setView(v){
   view=v;
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
@@ -508,7 +529,12 @@ function setView(v){
   if(v==='3d'){ctl.target.set(cx,2.5+oy,-1);cam.position.set(cx,2.5+oy+dist*0.72,-1+dist*0.72);}
   if(v==='frente'){ctl.target.set(cx,5.5+oy,0);cam.position.set(cx,6+oy,dist);}
   if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
-  scene.fog=new THREE.Fog(skyCol.getHex(),dist+25,dist+120);
+  if(v==='auto'){
+    // recorrido automático: radio que abarca todo el gráfico (en celular algo más cerca)
+    autoR=Math.max((W/2+4)/hf*(narrow()?0.55:1), 9/vf)*0.9; autoT0=performance.now()-autoT;
+  }
+  const fd=v==='auto'?autoR*1.4:dist;
+  scene.fog=new THREE.Fog(skyCol.getHex(),fd+25,fd+120);
   ctl.update();
 }
 
@@ -565,7 +591,8 @@ document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
 (function loop(){
-  requestAnimationFrame(loop);ctl.update();
+  requestAnimationFrame(loop);
+  if(view==='auto'&&data)autoCam(performance.now()); else ctl.update();
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
