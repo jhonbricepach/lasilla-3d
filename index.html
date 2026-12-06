@@ -25,7 +25,18 @@ button{flex:1;background:#18243d;color:#e8eefc;border:0;border-radius:8px;paddin
 button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#070b14}
 #msg[hidden]{display:none}
-#esoBtn{position:fixed;left:12px;top:58px;flex:none;min-height:36px;padding:8px 12px;z-index:5}
+#esoBtn{flex:1.3}
+/* tira con todas las horas de cada día */
+#hours{display:flex;overflow-x:auto;gap:10px;margin:2px 0 8px;padding-bottom:4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.dg{flex:none}
+.dg>div{font-size:11px;font-weight:600;opacity:.8;margin:0 0 3px 2px;position:sticky;left:0;width:max-content;white-space:nowrap}
+.dg>p{display:flex;gap:2px;margin:0}
+.hc{flex:none;width:34px;min-height:0;padding:3px 0 4px;border-radius:6px;background:#111a2c;font-size:12px;line-height:1.15;text-align:center;border-bottom:3px solid transparent}
+.hc small{display:block;font-size:10px;opacity:.75}
+.hc.nt{background:#0b1220}
+.hc.now{outline:1px solid #ffffff99}
+.hc.on{background:#28c8ff;color:#06101e;font-weight:600}
+.hc.on small{opacity:1}
 #esoPan{position:fixed;inset:0;z-index:20;background:#101010;display:flex;flex-direction:column}
 #esoPan[hidden]{display:none}
 #esoBar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#070b14;border-bottom:1px solid #223}
@@ -38,6 +49,23 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #esoHints ul{margin:6px 0 0;padding-left:40px}
 #esoHints .t{color:#f00}
 #esoHints .c{color:#0ff}
+/* celular: todo más compacto para que la vista 3D tenga espacio */
+@media(max-width:640px){
+  #top{padding:8px 10px 14px}
+  h1{font-size:14px} .sub{font-size:10px}
+  #leg{font-size:10px;gap:2px 7px;max-width:58%}
+  #leg i{width:8px;height:8px;margin-right:3px}
+  #bot{padding:14px 8px calc(6px + env(safe-area-inset-bottom))}
+  #when{font-size:13px;margin-bottom:4px}
+  #info{display:flex;overflow-x:auto;gap:4px;margin-bottom:4px;scrollbar-width:none}
+  #info::-webkit-scrollbar{display:none}
+  .k{flex:none;padding:2px 7px;border-radius:6px}
+  .k b{font-size:13px}
+  .k span{font-size:9.5px;display:block;white-space:nowrap}
+  #hr{display:none}
+  #hours{margin:0 0 6px}
+  button{min-height:34px;padding:6px 4px;font-size:13px}
+}
 @media(min-width:900px){#bot{left:auto;width:520px;right:12px;bottom:12px;border-radius:14px;background:#070b14e6;padding:12px}}
 </style>
 </head>
@@ -59,9 +87,9 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   <div id="when">—</div>
   <div id="info"></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
-  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button></div>
+  <div id="hours" aria-label="Horas"></div>
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button id="esoBtn">Estación ESO</button></div>
 </div>
-<button id="esoBtn">Estación ESO</button>
 <div id="esoPan" hidden>
   <div id="esoBar"><b>La Silla · MeteoMonitor ESO</b><button id="esoUpd">Actualizar</button><button id="esoClose">✕ Cerrar</button></div>
   <div id="esoScroll"><div id="esoWrap">
@@ -301,6 +329,30 @@ function build(){
   cursor.add(cl); world.add(cursor);
 }
 
+// tira de horas: todas las horas de cada día, con temperatura y color de viento
+function buildHours(){
+  const h=data.hourly, box=$('hours'), now=nowIndex(); box.innerHTML='';
+  let grp=null, key='';
+  h.time.forEach((t,i)=>{
+    if(t.slice(0,10)!==key){
+      key=t.slice(0,10); const d=dayOf(t);
+      grp=document.createElement('div'); grp.className='dg';
+      grp.innerHTML='<div>'+DIAS_L[d.getDay()]+' '+d.getDate()+'</div><p></p>'; box.appendChild(grp); grp=grp.lastChild;
+    }
+    const ms=h.wind_speed_10m[i]/3.6, b=document.createElement('button');
+    b.className='hc'+(h.is_day[i]?'':' nt')+(i===now?' now':'');
+    b.style.borderBottomColor=ms>WIND_HI?'#ef4444':ms>=WIND_MID?'#3b82f6':'#4ade80';
+    b.innerHTML=t.slice(11,13)+'<small>'+Math.round(h.temperature_2m[i])+'°</small>';
+    b.title=t.slice(11,16)+' h'; b.onclick=()=>setHour(i);
+    grp.appendChild(b);
+  });
+}
+function markHour(i){
+  const bs=$('hours').querySelectorAll('.hc'); bs.forEach(b=>b.classList.remove('on'));
+  const b=bs[i]; if(!b)return; b.classList.add('on');
+  const box=$('hours'), r=b.getBoundingClientRect(), R=box.getBoundingClientRect();
+  if(r.left<R.left+20||r.right>R.right-20) box.scrollTo({left:box.scrollLeft+(r.left-R.left)-R.width/2+r.width/2,behavior:'smooth'});
+}
 function nowIndex(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   const k=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':00';
@@ -311,7 +363,7 @@ function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
-  updateSky(i);
+  updateSky(i); markHour(i);
   // hora visible sobre la línea del cursor
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
@@ -333,13 +385,13 @@ function setHour(i,move){
 
 function setView(v){
   view=v;
-  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?24:W+8;
   const dist=Math.max((fitW/2)/hf, 9/vf);
-  const cx=narrow()?xOf(cur):0;
-  if(v==='3d'){ctl.target.set(cx,2.5,-1);cam.position.set(cx,2.5+dist*0.72,-1+dist*0.72);}
-  if(v==='frente'){ctl.target.set(cx,5.5,0);cam.position.set(cx,6,dist);}
+  const cx=narrow()?xOf(cur):0, oy=narrow()?-2.5:0;   // en celular, el gráfico sube para no quedar bajo el panel
+  if(v==='3d'){ctl.target.set(cx,2.5+oy,-1);cam.position.set(cx,2.5+oy+dist*0.72,-1+dist*0.72);}
+  if(v==='frente'){ctl.target.set(cx,5.5+oy,0);cam.position.set(cx,6+oy,dist);}
   if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
   scene.fog=new THREE.Fog(skyCol.getHex(),dist+25,dist+120);
   ctl.update();
@@ -352,7 +404,7 @@ async function load(first){
   try{
     const r=await fetch(API); if(!r.ok)throw new Error('HTTP '+r.status);
     const keep=data?data.hourly.time[cur]:null;
-    data=await r.json(); build();
+    data=await r.json(); build(); buildHours();
     let i=keep?data.hourly.time.indexOf(keep):-1; if(i<0)i=nowIndex();
     resize(); setHour(i,false); setView(view);
     const n=new Date();
@@ -394,7 +446,7 @@ addEventListener('resize',()=>{if(!esoPan.hidden)esoFit();});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&!esoPan.hidden)esoOpen(false);});
 
 $('hr').addEventListener('input',e=>setHour(+e.target.value));
-document.querySelectorAll('#views button').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
+document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
 (function loop(){
