@@ -499,17 +499,37 @@ function setHour(i,move){
     card(mi.when,'Luna · '+mi.whenL);
 }
 
-let autoR=40, autoT0=0, autoT=0;
-// cámara del modo Auto: gira 360° alrededor del cerro, se acerca y aleja y recorre los días
+let autoR=40, autoT0=0, autoXc=0, autoA0=0;
+const autoP0=new THREE.Vector3(), autoTg0=new THREE.Vector3();
+const sm=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x);};   // transición suave 0→1
+const lerp=(a,b,f)=>a+(b-a)*f;
+// cámara del modo Auto:
+//  1) 0–20 s: vuelta de 360° alrededor de la hora actual, acercándose
+//  2) 20–30 s: se aleja hasta abarcar todo el gráfico
+//  3) después: sigue girando lejos, respirando el zoom y recorriendo los 5 días
+const AUTO_CLOSE=20, AUTO_OUT=10;
 function autoCam(now){
-  const t=(now-autoT0)/1000; autoT=now-autoT0;
-  const ang=t*0.16;                                         // una vuelta cada ~40 s
-  const zoom=0.5+0.5*Math.sin(t*0.21);                      // 0 = cerca, 1 = lejos
-  const r=autoR*(0.45+0.65*zoom), hgt=autoR*(0.22+0.38*(0.5+0.5*Math.sin(t*0.13+1.2)));
-  const tx=Math.sin(t*0.055)*W*0.38;                        // pasea a lo largo de los 5 días
-  ctl.target.set(tx,3.5,-1);
-  cam.position.set(tx+Math.sin(ang)*r,3.5+hgt,-1+Math.cos(ang)*r);
-  cam.lookAt(ctl.target);
+  const t=(now-autoT0)/1000;
+  const ang=t<AUTO_CLOSE? autoA0+2*Math.PI*t/AUTO_CLOSE : autoA0+2*Math.PI+0.16*(t-AUTO_CLOSE);
+  const near=narrow()?1.25:1;
+  // cerca de la hora actual
+  const cr=lerp(30,19,sm(t/AUTO_CLOSE))*near, ch=lerp(13,8.5,sm(t/AUTO_CLOSE))*near;
+  // vista lejana que recorre el mapa
+  const tw=Math.max(0,t-AUTO_CLOSE-AUTO_OUT);
+  const zoom=0.5+0.5*Math.cos(tw*0.21);                       // empieza lejos (1) y respira
+  const wr=autoR*(0.45+0.65*zoom), wh=autoR*(0.22+0.38*(0.5+0.5*Math.cos(tw*0.13)));
+  const wx=Math.sin(tw*0.055)*W*0.38;
+  const f=sm((t-AUTO_CLOSE)/AUTO_OUT);                          // 0 = cerca, 1 = lejos
+  const tx=lerp(autoXc,wx,f), r=lerp(cr,wr,f), hg=lerp(ch,wh,f), ty=lerp(4.5,3.5,f);
+  let px=tx+Math.sin(ang)*r, py=ty+hg, pz=-1+Math.cos(ang)*r, gx=tx, gy=ty, gz=-1;
+  const g=sm(t/2.5);                                            // arranque suave desde donde estaba la cámara
+  if(g<1){px=lerp(autoP0.x,px,g);py=lerp(autoP0.y,py,g);pz=lerp(autoP0.z,pz,g);gx=lerp(autoTg0.x,gx,g);gy=lerp(autoTg0.y,gy,g);gz=lerp(autoTg0.z,gz,g);}
+  ctl.target.set(gx,gy,gz); cam.position.set(px,py,pz); cam.lookAt(ctl.target);
+}
+function startAuto(){
+  autoT0=performance.now(); autoXc=xOf(cur);
+  autoP0.copy(cam.position); autoTg0.copy(ctl.target);
+  autoA0=Math.atan2(cam.position.x-autoXc,cam.position.z+1);
 }
 // cualquier toque o rueda sobre la vista detiene el modo Auto y deja la cámara libre donde quedó
 function stopAuto(){
@@ -520,7 +540,7 @@ function stopAuto(){
 renderer.domElement.addEventListener('pointerdown',stopAuto);
 renderer.domElement.addEventListener('wheel',stopAuto,{passive:true});
 function setView(v){
-  view=v;
+  const prev=view; view=v;
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
@@ -531,7 +551,8 @@ function setView(v){
   if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
   if(v==='auto'){
     // recorrido automático: radio que abarca todo el gráfico (en celular algo más cerca)
-    autoR=Math.max((W/2+4)/hf*(narrow()?0.55:1), 9/vf)*0.9; autoT0=performance.now()-autoT;
+    autoR=Math.max((W/2+4)/hf*(narrow()?0.55:1), 9/vf)*0.9;
+    if(prev!=='auto')startAuto();                // al cambiar el tamaño de la ventana no reinicia
   }
   const fd=v==='auto'?autoR*1.4:dist;
   scene.fog=new THREE.Fog(skyCol.getHex(),fd+25,fd+120);
