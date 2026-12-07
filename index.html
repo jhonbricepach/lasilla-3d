@@ -512,9 +512,11 @@ function build(){
     const m=new THREE.Mesh(cone,ms>WIND_HI?am.r:ms>=WIND_MID?am.b:am.g);
     m.quaternion.setFromUnitVectors(up,new THREE.Vector3(Math.sin(th),0,-Math.cos(th)));
     put(m,xOf(i),Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8,ZA);
-    // estelas que corren en la dirección del viento, más rápidas cuanto más sopla
+    // estelas que corren en la dirección del viento, más rápidas cuanto más sopla,
     const dx=Math.sin(th), dz=-Math.cos(th), col=ms>WIND_HI?[1,0.3,0.3]:ms>=WIND_MID?[0.35,0.6,1]:[0.35,0.95,0.55];
-    for(let q=0;q<6;q++) windP.push({x:xOf(i)+(Math.random()-0.5)*0.5,y:Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8+(Math.random()-0.5)*0.7,z:ZA+(Math.random()-0.5)*0.9,dx,dz,v:0.25+ms*0.09,ph:Math.random(),col});
+    // ...sobre el cerro, a la altura de los telescopios (lomo de la cinta de temperatura)
+    const yr=Math.max(0.05,(h.temperature_2m[i]+TBASE)*TS);
+    for(let q=0;q<8;q++) windP.push({x:xOf(i)+(Math.random()-0.5)*1.2,y:yr+0.25+Math.random()*0.9,z:(ZT0+ZT1)/2+(Math.random()-0.5)*3.6,dx,dz,v:0.25+ms*0.09,ph:Math.random(),col});
   }
   windGeo=new THREE.BufferGeometry();
   windGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(windP.length*6),3));
