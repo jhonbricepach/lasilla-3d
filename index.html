@@ -238,7 +238,7 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x070b14);
 const cam=new THREE.PerspectiveCamera(45,1,0.1,600);
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);
-ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495; ctl.minDistance=6; ctl.maxDistance=260;
+ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495; ctl.minDistance=0.4; ctl.maxDistance=260;
 scene.add(new THREE.AmbientLight(0xffffff,0.6));
 const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(12,30,22); scene.add(sun);
 
