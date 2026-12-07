@@ -185,6 +185,7 @@ function updateSky(i){
   skyCol.copy(SKY_NIGHT).lerp(SKY_DUSK,dusk*0.8).lerp(SKY_DAY,day);
   scene.background=skyCol; if(scene.fog)scene.fog.color.copy(skyCol);
   sun.position.copy(sunDir).multiplyScalar(30); sun.intensity=0.25+0.6*day;
+  cloudLight=day; cloudDusk=dusk; tintClouds();
   sunSpr.visible=el>-1.5;
   sunSpr.material.color.setRGB(1,0.55+0.45*Math.min(1,Math.max(0,el/15)),0.35+0.65*Math.min(1,Math.max(0,el/15)));  // anaranjado cerca del horizonte
   // estrellas: se ven cuando el sol está bajo -6° (crepúsculo), plenas bajo -15°
@@ -284,6 +285,61 @@ function moonInfo(i){
   };
 }
 
+// ---- texturas de nubes hechas a mano en un canvas (cúmulo esponjoso y cirro alargado) ----
+function makeCloudTex(kind){
+  const c=document.createElement('canvas'); c.width=256; c.height=kind==='cirrus'?96:160;
+  const g=c.getContext('2d'); let sd=kind==='cirrus'?3:11; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  const W2=c.width, H2=c.height;
+  const blobs=kind==='cirrus'?40:34;
+  for(let k=0;k<blobs;k++){
+    const x=W2*(0.15+0.7*rn()), y=kind==='cirrus'?H2*(0.3+0.4*rn()):H2*(0.35+0.4*rn())-(Math.abs(x-W2/2)<W2*0.25?H2*0.12*rn():0);
+    const r=kind==='cirrus'?H2*(0.12+0.15*rn()):H2*(0.14+0.2*rn());
+    g.save(); g.translate(x,y); if(kind==='cirrus'){g.rotate(-0.15+0.1*rn());g.scale(3.5,0.5);}
+    const gr=g.createRadialGradient(0,-r*0.25,0,0,0,r);
+    const top=kind==='cirrus'?0.18:0.5;
+    gr.addColorStop(0,'rgba(255,255,255,'+top+')'); gr.addColorStop(0.6,'rgba(236,240,248,'+top*0.55+')'); gr.addColorStop(1,'rgba(220,226,238,0)');
+    g.fillStyle=gr; g.beginPath(); g.arc(0,0,r,0,2*Math.PI); g.fill(); g.restore();
+  }
+  if(kind!=='cirrus'){ // base algo más gris, como sombra
+    g.globalCompositeOperation='source-atop';
+    const sh=g.createLinearGradient(0,H2*0.35,0,H2); sh.addColorStop(0,'rgba(0,0,0,0)'); sh.addColorStop(1,'rgba(90,100,120,0.45)');
+    g.fillStyle=sh; g.fillRect(0,0,W2,H2);
+  }
+  const t=new THREE.CanvasTexture(c); return t;
+}
+const CLOUD_TEX={puff:makeCloudTex('puff'),cirrus:makeCloudTex('cirrus')};
+const cloudMats=[];
+const CLOUD_DAY=new THREE.Color(0xffffff), CLOUD_NIGHT=new THREE.Color(0x4a5368), CLOUD_DUSK=new THREE.Color(0xf0b8a8);
+let cloudLight=1, cloudDusk=0;
+function tintClouds(){ const c=CLOUD_NIGHT.clone().lerp(CLOUD_DUSK,cloudDusk*0.6).lerp(CLOUD_DAY,cloudLight); cloudMats.forEach(m=>m.color.copy(c)); }
+
+// ---- telescopios en miniatura (cúpula doble tipo 3.6 m, edificio tipo NTT y una cúpula chica) ----
+let scopes=null;
+function makeScopes(){
+  const g=new THREE.Group(), wh=new THREE.MeshLambertMaterial({color:0xeef1f5}), gr=new THREE.MeshLambertMaterial({color:0xaab3c0}), dk=new THREE.MeshLambertMaterial({color:0x6b7480});
+  const dome=(r,h,x,z)=>{
+    const b=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,16),wh); b.position.set(x,h/2,z); g.add(b);
+    const d=new THREE.Mesh(new THREE.SphereGeometry(r*1.02,16,8,0,Math.PI*2,0,Math.PI/2),wh); d.position.set(x,h,z); g.add(d);
+    const sl=new THREE.Mesh(new THREE.BoxGeometry(r*0.35,r*0.12,r*2.06),dk); sl.position.set(x,h+r*0.55,z); sl.rotation.x=0.5; g.add(sl);   // ranura
+  };
+  // 1) dos cúpulas unidas por una pasarela (estilo 3.6 m)
+  dome(0.11,0.24,-0.16,-0.5); dome(0.08,0.2,0.04,-0.5);
+  const br=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.025,0.03),gr); br.position.set(-0.06,0.17,-0.5); g.add(br);
+  // 2) edificio rectangular escalonado (estilo NTT) con anexo blanco
+  const n1=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.18),gr); n1.position.set(0.08,0.08,0.35); g.add(n1);
+  const n2=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.08,0.13),gr); n2.position.set(0.08,0.2,0.35); g.add(n2);
+  const n3=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.09,0.12),wh); n3.position.set(0.24,0.045,0.38); g.add(n3);
+  // 3) cúpula chica
+  dome(0.07,0.15,-0.28,0.1);
+  g.scale.setScalar(1.6);
+  return g;
+}
+function placeScopes(i){
+  if(!scopes)return;
+  const t=data.hourly.temperature_2m[i], y=Math.max(0.05,(t+TBASE)*TS);
+  scopes.position.set(xOf(i),y,(ZT0+ZT1)/2);
+}
+
 let world=new THREE.Group(); scene.add(world);
 let data=null, N=0, X0=0, W=0, cursor=null, cursorLbl=null, cur=0, view='3d';
 
@@ -380,17 +436,34 @@ function build(){
     put(label(Math.round(h.temperature_2m[mn])+'°',0.6,'#8fb4ff'),xOf(mn),(h.temperature_2m[mn]+TBASE)*TS+0.6,ZT1+0.3);
   }
 
-  // nubes en tres capas
-  const cg=new THREE.SphereGeometry(1,14,10);
-  const cm=[0,1,2,3,4,5].map(k=>new THREE.MeshLambertMaterial({color:0xd5dcea,transparent:true,opacity:0.14+k*0.13,depthWrite:false}));
-  const layers=[['cloud_cover_low',9],['cloud_cover_mid',10.6],['cloud_cover_high',12.2]];
-  for(let i=0;i<N;i+=2) for(const [k,y] of layers){
-    const v=h[k][i]; if(v==null||v<10)continue;
-    const r=0.45+v/100*0.9, m=new THREE.Mesh(cg,cm[Math.min(5,Math.floor(v/17))]);
-    m.scale.set(r*1.3,r*0.55,r*1.7);
-    put(m,xOf(i),y+((i*7)%3)*0.15,(ZT0+ZT1)/2+((i*13)%5-2)*0.35);
+  // nubes por altura, como en meteoblue: el cerro está a 2294 m, así que las nubes bajas
+  // (capa marina, ~1–2 km) quedan bajo la cumbre como un mar de nubes; medias y altas encima
+  cloudMats.length=0;
+  const mats={};
+  const cmat=(kind,b)=>{const key=kind+b; if(!mats[key]){mats[key]=new THREE.SpriteMaterial({map:CLOUD_TEX[kind],transparent:true,depthWrite:false,opacity:[0.22,0.34,0.48,0.62,0.78][b]});cloudMats.push(mats[key]);} return mats[key];};
+  let sd=7; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  const CL=[ // [variable, tipo, y mín, y máx, z mín, z máx, ancho, alto, paso]
+    ['cloud_cover_low','puff',0.5,2.6,-10,-0.6,3,1.2,1],
+    ['cloud_cover_mid','puff',8.3,9.6,-7.5,-2.5,1.9,1.1,2],
+    ['cloud_cover_high','cirrus',11.4,12.6,-8,-2,3.2,0.7,2]];
+  for(const [k,kind,y0,y1,z0,z1,sw,sh,stp] of CL){
+    for(let i=0;i<N;i+=stp){
+      const v=h[k][i]; if(v==null||v<8)continue;
+      const n=1+Math.round(v/100*(k==='cloud_cover_low'?7:3)), b=Math.min(4,Math.floor(v/21));
+      for(let q=0;q<n;q++){
+        const sc=0.7+rn()*0.6, m=new THREE.Sprite(cmat(kind,b));
+        m.scale.set(sw*sc*(0.6+v/150),sh*sc,1);
+        put(m,xOf(i)+(rn()-0.5)*DX*stp*1.4,y0+rn()*(y1-y0),z0+rn()*(z1-z0));
+      }
+    }
   }
-  put(label('Nubes',0.55,'#c9d3e6'),X0-1.6,10.6,(ZT0+ZT1)/2);
+  put(label('Nubes altas',0.45,'#c9d3e6'),X0-2,12,(ZT0+ZT1)/2);
+  put(label('Nubes medias',0.45,'#c9d3e6'),X0-2,9,(ZT0+ZT1)/2);
+  put(label('Nubes bajas',0.45,'#c9d3e6'),X0-2,1.4,-8.5);
+  tintClouds();
+
+  // tres telescopios diminutos sobre el cerro (se mueven con la hora elegida)
+  scopes=makeScopes(); world.add(scopes);
 
   // lluvia
   const pg=new THREE.BoxGeometry(DX*0.8,1,0.9), pm=new THREE.MeshLambertMaterial({color:0x3b6cff});
@@ -404,6 +477,7 @@ function build(){
   }
   wall(h.wind_gusts_10m,ZG,0x7f8fb0,0.3);
   wall(h.wind_speed_10m,ZS,0x28c8ff,0.62);
+  windP=[];
   const cone=new THREE.ConeGeometry(0.2,0.75,12), up=new THREE.Vector3(0,1,0);
   // verde: baja (<10 m/s) · azul: media (10–15 m/s) · rojo: sobre 15 m/s
   const am={g:new THREE.MeshLambertMaterial({color:0x4ade80}),b:new THREE.MeshLambertMaterial({color:0x3b82f6}),r:new THREE.MeshLambertMaterial({color:0xef4444})};
@@ -412,7 +486,15 @@ function build(){
     const m=new THREE.Mesh(cone,ms>WIND_HI?am.r:ms>=WIND_MID?am.b:am.g);
     m.quaternion.setFromUnitVectors(up,new THREE.Vector3(Math.sin(th),0,-Math.cos(th)));
     put(m,xOf(i),Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8,ZA);
+    // estelas que corren en la dirección del viento, más rápidas cuanto más sopla
+    const dx=Math.sin(th), dz=-Math.cos(th), col=ms>WIND_HI?[1,0.3,0.3]:ms>=WIND_MID?[0.35,0.6,1]:[0.35,0.95,0.55];
+    for(let q=0;q<6;q++) windP.push({x:xOf(i)+(Math.random()-0.5)*0.5,y:Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8+(Math.random()-0.5)*0.7,z:ZA+(Math.random()-0.5)*0.9,dx,dz,v:0.25+ms*0.09,ph:Math.random(),col});
   }
+  windGeo=new THREE.BufferGeometry();
+  windGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(windP.length*6),3));
+  windGeo.setAttribute('color',new THREE.Float32BufferAttribute(new Float32Array(windP.length*6),3));
+  const wl=new THREE.LineSegments(windGeo,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  wl.frustumCulled=false; world.add(wl);
   put(label('N ↑',0.55,'#ffffff'),X0+W+1.6,0.3,-7.5);
 
   // luna: franja clara al frente mientras la luna está sobre el horizonte, con hora de salida y puesta
@@ -477,12 +559,12 @@ function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
-  updateSky(i); markHour(i);
+  updateSky(i); markHour(i); placeScopes(i);
   // hora visible sobre la línea del cursor
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
-  cursorLbl.position.set(0,14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
+  cursorLbl.position.set(0,narrow()?17.5:14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
   if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
@@ -611,12 +693,26 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
+let windP=[], windGeo=null;
+const WIND_L=1.6, WIND_S=0.35;   // largo del recorrido y de cada estela
+function animWind(now){
+  if(!windGeo)return;
+  const P=windGeo.attributes.position.array, C=windGeo.attributes.color.array, s=now/1000;
+  windP.forEach((p,k)=>{
+    const u=(p.ph+s*p.v/WIND_L)%1, d=(u-0.5)*WIND_L, a=Math.sin(Math.PI*u);   // aparece, avanza y se desvanece
+    const hx=p.x+p.dx*d, hz=p.z+p.dz*d, o=k*6;
+    P[o]=hx;P[o+1]=p.y;P[o+2]=hz; P[o+3]=hx-p.dx*WIND_S;P[o+4]=p.y;P[o+5]=hz-p.dz*WIND_S;
+    C[o]=p.col[0]*a;C[o+1]=p.col[1]*a;C[o+2]=p.col[2]*a; C[o+3]=C[o+4]=C[o+5]=0;   // cola oscura = se ve como estela
+  });
+  windGeo.attributes.position.needsUpdate=true; windGeo.attributes.color.needsUpdate=true;
+}
 (function loop(){
   requestAnimationFrame(loop);
   if(view==='auto'&&data)autoCam(performance.now()); else ctl.update();
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
+  animWind(performance.now());
   if(cursor)moonSpr.position.set(cursor.position.x+moonDir.x*9,13.6+Math.max(0,moonDir.y)*6,-9.5+moonDir.z*2);
   renderer.render(scene,cam);
 })();
