@@ -431,7 +431,7 @@ const CLOUD_DAY=new THREE.Color(0xffffff), CLOUD_NIGHT=new THREE.Color(0x4a5368)
 let cloudLight=1, cloudDusk=0;
 function tintClouds(){ const c=CLOUD_NIGHT.clone().lerp(CLOUD_DUSK,cloudDusk*0.6).lerp(CLOUD_DAY,cloudLight); cloudMats.forEach(m=>m.color.copy(c)); }
 
-// ---- Observatorio La Silla en miniatura, armado desde el mapa del observatorio ----
+// ---- Observatorio La Silla en miniatura: hotel–restaurante, NTT, 3,6 m y antena SEST, ubicados según el mapa ----
 // coordenadas en píxeles del mapa (foto del cuadro): x = a lo largo del cerro, y = a lo ancho.
 // El lomo del cerro queda sobre la cumbre de la cinta (a lo largo del eje z): hotel y dormitorios
 // adelante, telescopios al medio y el 3,6 m / SEST al fondo (lado norte).
@@ -479,17 +479,6 @@ function makeLaSilla(){
             [1520,805],[1570,795],[1620,790],[1665,786],[1700,778],[1730,790],[1745,830],[1760,880],[1780,925],[1795,950]];
   root.userData.road=RD.map(([px,py])=>[lsX(py),lsZ(px)]);
 
-  // --- zona de residencias y servicios (lado del hotel) ---
-  bar(755,760,0.13,0.06,0.05,M.cr,0.25,M.rd2);                       // bodega (warehouse)
-  bar(765,742,0.05,0.035,0.03,M.wh,0.3,M.rd2); bar(805,745,0.06,0.035,0.03,M.wh,0.3,M.rd2);   // taller
-  for(const [px,py,r] of [[790,722,-0.4],[812,712,-0.4],[835,705,-0.5],[855,700,-0.5]]) bar(px,py,0.075,0.022,0.028,M.wh,r);  // dormitorios 9–12
-  bar(858,735,0.05,0.03,0.03,M.wh,-0.3,M.rd2);                       // bomberos
-  bar(880,700,0.06,0.03,0.03,M.wh,-0.5);                             // White House
-  bar(925,690,0.06,0.022,0.03,M.wh,-0.6); bar(945,682,0.04,0.022,0.03,M.wh,-0.6);   // clubhouse
-  bar(970,678,0.05,0.035,0.035,M.wh,0.2);                            // gimnasio
-  bar(905,742,0.045,0.03,0.03,M.wh,-0.8,M.rd2); bar(915,760,0.04,0.025,0.03,M.wh,-0.8,M.rd2);  // planta criogénica y calefacción
-  for(const [px,py] of [[908,775],[918,780]]){const g=item(px,py); cy(g,0.011,0.03,M.rd);}
-  bar(940,770,0.04,0.02,0.025,M.wh,-0.6);
   // hotel – restaurante: tres pisos blancos con filas de ventanas (como la foto)
   {
     const g=item(1050,790); g.rotation.y=-0.15;
@@ -504,37 +493,6 @@ function makeLaSilla(){
     cy(g,0.0025,0.08,M.gr,W*0.1,0.17,0,6);                              // antena
     bx(g,0.012,0.05,0.012,M.st,-W*0.45,0.11,0.01);                     // chimenea
   }
-  bar(1092,822,0.16,0.04,0.04,M.wh,0.1);                             // administración – biblioteca
-  bar(1032,822,0.08,0.025,0.03,M.wh,1.0,M.rd2); bar(1022,846,0.05,0.025,0.03,M.wh,0.8,M.rd2);   // infraestructura (ISG)
-  dish(1068,762,0.022,0.04,0.7);                                     // antena Vertex
-  // dormitorios 1–8, bungalow y policlínico
-  for(const [px,py] of [[1080,768],[1105,760],[1130,752],[1148,742],[1170,740],[1172,756],[1140,770],[1112,780]]) bar(px,py,0.075,0.02,0.028,M.wh,0.12);
-  bar(1190,774,0.045,0.03,0.025,M.wh,0.2);                           // bungalow
-  bar(1168,780,0.04,0.025,0.025,M.wh,0.1,M.rd2);                     // policlínico (medical aid)
-
-  // --- telescopios (de izquierda a derecha del mapa) ---
-  dome(1133,822,0.026,0.04);                                         // Geneva 0.7 m
-  dome(1150,832,0.02,0.03,{box:1});                                  // TRAPPIST
-  dome(1145,846,0.024,0.04,{box:1});                                 // ESO 0.5 m
-  dome(1160,860,0.024,0.045);                                        // Danish 0.5 m
-  dome(1175,868,0.024,0.04,{box:1});                                 // Bochum 0.6 m
-  dome(1195,858,0.028,0.05,{m:M.wh,box:1});                          // Dutch 0.9 m
-  dome(1122,848,0.018,0.03,{box:1});                                 // TBT
-  bar(1240,885,0.05,0.025,0.025,M.wh,0.2);                           // REM (techo corredizo)
-  {const g=dome(1222,858,0.046,0.08); bx(g,0.1,0.04,0.05,M.wh,0.07,0,0);}      // ESO 1.52 m + laboratorio de detectores
-  dome(1272,860,0.034,0.05,{box:1});                                 // ESO 1 m (DENIS)
-  dome(1316,884,0.032,0.06);                                         // MARLY 1 m
-  for(const k of [0,1,2]) dome(1300+k*11,905+k*6,0.014,0.02,{rot:0});            // BlackGEM
-  dome(1355,876,0.046,0.11,{box:1,m:M.wh,dm:M.sv});                  // Danish 1.54 m (cúpula plateada)
-  {const g=dome(1392,850,0.052,0.08,{dm:M.sv}); bx(g,0.07,0.05,0.06,M.wh,-0.08,0,0);}   // ESO/MPI 2.2 m
-  for(const k of [0,1,2]) dome(1410+k*12,880,0.015,0.02,{rot:0});                // XTRA
-  {const g=item(1434,824); cy(g,0.009,0.08,M.wh,0,0,0,8); hemi(g,0.014,M.wh,0,0.08,0);}  // DIMM (torre de seeing)
-  dome(1456,836,0.04,0.06);                                          // ESO Schmidt
-  bar(1446,800,0.035,0.025,0.02,M.wh,0.4);                           // TAROT
-  bar(1495,792,0.06,0.025,0.03,M.wh,0.3,M.rd2);                      // bodega (storage)
-  bar(1515,822,0.12,0.04,0.035,M.wh,0.25,M.rd2);                     // astrotaller, electrónica, óptica
-  for(const [px,py] of [[1546,800],[1556,808],[1544,814]]){const g=item(px,py); cy(g,0.022,0.045,M.wh);}  // estanques de agua
-  {const g=dome(1560,788,0.035,0.05,{box:1}); bx(g,0.1,0.025,0.035,M.wh,0,0,0.06);}   // Euler 1.2 m (Geneva)
   // NTT 3.58 m: edificio cuadrado que gira entero, con persianas
   {
     const g=item(1588,782); g.rotation.y=0.3;
@@ -543,8 +501,7 @@ function makeLaSilla(){
     bx(g,0.09,0.004,0.02,M.dk,0,0.163,0);
     bx(g,0.16,0.06,0.07,M.wh,0,0,0.1);
   }
-  dome(1625,816,0.016,0.025);                                        // ESO Celestron
-  // ESO 3.6 m (domo grande sobre edificio) + CAT 1.4 m al lado
+  // ESO 3.6 m (domo grande sobre edificio)
   {
     const g=item(1708,792);
     bx(g,0.2,0.06,0.17,M.wh);
@@ -552,12 +509,9 @@ function makeLaSilla(){
     hemi(g,0.078,M.wh,0,0.14,0); cy(g,0.082,0.01,M.gr,0,0.14,0);
     const sl=bx(g,0.03,0.012,0.16,M.dk,0,0.185,0); sl.rotation.x=0.55;
     bx(g,0.035,0.12,0.035,M.wh,0.09,0.0,0.06);
-    const c=dome(1690,806,0.035,0.08); 
     g.rotation.y=-0.4;
   }
   dish(1776,924,0.05,0.07,0.75);                                     // SEST 15 m
-  dish(1793,946,0.022,0.035,0.5);                                    // Tokio 0.6 m radio
-  dome(1770,908,0.016,0.025,{box:1});                                // caseta junto al SEST
   LS_TPL=root; return root;
 }
 
