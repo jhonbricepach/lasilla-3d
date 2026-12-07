@@ -90,7 +90,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   <div id="info"></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
   <div id="hours" aria-label="Horas"></div>
-  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button></div>
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button></div>
 </div>
 <div id="esoPan" hidden>
   <div id="esoBar"><b>La Silla · MeteoMonitor ESO</b><button id="esoUpd">Actualizar</button><button id="esoClose">✕ Cerrar</button></div>
@@ -115,13 +115,17 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 <script>
 {
 const LAT=-29.254, LON=-70.740, ELEV=2294;
+// nubosidad por nivel de presión, para dibujar las nubes a su altura real (como meteoblue)
+const CLV=[700,650,600,550,500,400,300,250,200];
+const CLV_KM={700:3.0,650:3.6,600:4.2,550:4.9,500:5.6,400:7.2,300:9.2,250:10.4,200:11.8};
 const API='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&elevation='+ELEV+
-  '&hourly=temperature_2m,precipitation,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day'+
+  '&hourly=temperature_2m,precipitation,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day,'+
+  CLV.map(l=>'cloud_cover_'+l+'hPa').join(',')+
   '&wind_speed_unit=kmh&timezone=America%2FSantiago&forecast_days=5';
 // promedio de varios modelos (como hace meteoblue): ECMWF + GFS + CMA fue el que más se pareció
 // al meteograma de meteoblue para La Silla (máx./mín. ±1 °C, viento y ráfagas ±3 km/h)
 const MODELS=['ecmwf_ifs025','gfs_seamless','cma_grapes_global'];
-const HV=['temperature_2m','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','wind_speed_10m','wind_gusts_10m','wind_direction_10m','is_day'];
+const HV=['temperature_2m','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','wind_speed_10m','wind_gusts_10m','wind_direction_10m','is_day'].concat(CLV.map(l=>'cloud_cover_'+l+'hPa'));
 function blend(j){
   const h=j.hourly, out={time:h.time};
   for(const v of HV){
@@ -362,7 +366,7 @@ function makeScopes(){
         win=new THREE.MeshBasicMaterial({color:0xffd98a});
   const box=(w,h,d,m,x,y,z)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);g.add(b);return b;};
   // 1) telescopio redondo con cúpula
-  const r=0.11, hb=0.22, x1=-0.3, z1=-0.35;
+  const r=0.11, hb=0.22, x1=0.32, z1=-0.35;      // domo blanco a la derecha
   const cyl=new THREE.Mesh(new THREE.CylinderGeometry(r,r,hb,20),wh); cyl.position.set(x1,hb/2,z1); g.add(cyl);
   const dm=new THREE.Mesh(new THREE.SphereGeometry(r*1.03,20,10,0,Math.PI*2,0,Math.PI/2),wh); dm.position.set(x1,hb,z1); g.add(dm);
   const ring=new THREE.Mesh(new THREE.CylinderGeometry(r*1.08,r*1.08,0.015,20),gr); ring.position.set(x1,hb,z1); g.add(ring);
@@ -372,7 +376,7 @@ function makeScopes(){
   box(0.2,0.17,0.2,gr,x2,0.085,z2); box(0.16,0.07,0.16,gr,x2,0.205,z2); box(0.06,0.04,0.2,dk,x2,0.26,z2);
   box(0.12,0.08,0.1,wh,x2+0.15,0.04,z2+0.05);                                         // anexo blanco
   // 3) hotel cuadrado: dos pisos blancos, techo plano con alero, chimenea de piedra y ventanas
-  const x3=0.32, z3=0.45;
+  const x3=-0.3, z3=0.45;                       // hotel a la izquierda
   box(0.26,0.16,0.16,wh,x3,0.08,z3);
   box(0.3,0.015,0.2,wh,x3,0.167,z3);                                                  // techo con alero
   box(0.05,0.22,0.05,st,x3-0.1,0.11,z3+0.06);                                         // chimenea de piedra
@@ -483,27 +487,39 @@ function build(){
   const mats={};
   const cmat=(kind,vi,b)=>{const key=kind+vi+'_'+b; if(!mats[key]){mats[key]=new THREE.SpriteMaterial({map:CLOUD_TEX[kind][vi],transparent:true,depthWrite:false,opacity:[0.3,0.45,0.6,0.75,0.9][b]});cloudMats.push(mats[key]);} return mats[key];};
   let sd=7; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
-  // alturas relativas al cerro: valle = mínima del período, cumbre = máxima
-  const tmin=Math.min(...h.temperature_2m), tmax=Math.max(...h.temperature_2m);
-  const yV=Math.max(0.4,(tmin+TBASE)*TS), yS=(tmax+TBASE)*TS;
-  const CL=[ // [variable, tipo, y mín, y máx, z mín, z máx, ancho, alto, paso, máx. trozos]
-    ['cloud_cover_low','stratus',yV-0.7,yV+0.3,-10,-0.6,3.2,1.1,1,6],
-    ['cloud_cover_mid','puff',yS+1.0,yS+2.0,-7.8,-2.2,2.2,1.6,2,4],
-    ['cloud_cover_high','cirrus',yS+2.9,yS+3.8,-8,-2,3.4,1.0,2,3]];
-  for(const [k,kind,y0,y1,z0,z1,sw,sh,stp,nmax] of CL){
-    for(let i=0;i<N;i+=stp){
-      const v=h[k][i]; if(v==null||v<8)continue;
-      const n=1+Math.round(v/100*(nmax-1)), b=Math.min(4,Math.floor(v/21));
-      for(let q=0;q<n;q++){
-        const sc=0.7+rn()*0.6, m=new THREE.Sprite(cmat(kind,Math.floor(rn()*CLOUD_TEX[kind].length),b));
-        m.scale.set(sw*sc*(0.6+v/150),sh*sc*(0.75+v/400),1);
-        put(m,xOf(i)+(rn()-0.5)*DX*stp*1.4,y0+rn()*(y1-y0),z0+rn()*(z1-z0));
+  // alturas: la cumbre de la cinta = 2294 m. Bajo la cumbre la escala es proporcional
+  // (las nubes bajas quedan a media ladera); sobre ella, 0.62 unidades por km
+  const tmax=Math.max(...h.temperature_2m), yS=(tmax+TBASE)*TS;
+  const yAlt=km=>km<=2.294?yS*km/2.294:yS+(km-2.294)*0.62;
+  const addCloud=(kind,i,v,y0,y1,z0,z1,sw,sh,stp,nmax)=>{
+    const n=1+Math.round(v/100*(nmax-1)), b=Math.min(4,Math.floor(v/21));
+    for(let q=0;q<n;q++){
+      const sc=0.7+rn()*0.6, m=new THREE.Sprite(cmat(kind,Math.floor(rn()*CLOUD_TEX[kind].length),b));
+      m.scale.set(sw*sc*(0.6+v/150),sh*sc*(0.75+v/400),1);
+      put(m,xOf(i)+(rn()-0.5)*DX*stp*1.4,y0+rn()*(y1-y0),z0+rn()*(z1-z0));
+    }
+  };
+  // nubes bajas (< 3 km): a media altura del cerro
+  for(let i=0;i<N;i++){const v=h.cloud_cover_low[i]; if(v>=8) addCloud('stratus',i,v,yS*0.4,yS*0.62,-10,-0.6,3.2,1.1,1,6);}
+  // medias y altas: por nivel de presión a su altura real; si no hay datos por nivel, por capa
+  const hasLv=CLV.some(l=>h['cloud_cover_'+l+'hPa']&&h['cloud_cover_'+l+'hPa'].some(v=>v>0));
+  for(let i=0;i<N;i+=2){
+    if(hasLv){
+      for(const l of CLV){
+        const v=h['cloud_cover_'+l+'hPa'][i]; if(!(v>=10))continue;
+        const km=CLV_KM[l], y=yAlt(km), ci=km>=7;
+        addCloud(ci?'cirrus':'puff',i,v,y-0.3,y+0.3,-8,-2,ci?3.4:2.2,ci?1.0:1.5,2,3);
       }
+    }else{
+      const vm=h.cloud_cover_mid[i], vh=h.cloud_cover_high[i];
+      if(vm>=8) addCloud('puff',i,vm,yAlt(4.5),yAlt(6),-7.8,-2.2,2.2,1.6,2,4);
+      if(vh>=8) addCloud('cirrus',i,vh,yAlt(8.5),yAlt(11),-8,-2,3.4,1.0,2,3);
     }
   }
-  put(label('Nubes altas',0.45,'#c9d3e6'),X0-2,yS+3.3,(ZT0+ZT1)/2);
-  put(label('Nubes medias',0.45,'#c9d3e6'),X0-2,yS+1.5,(ZT0+ZT1)/2);
-  put(label('Nubes bajas',0.45,'#c9d3e6'),X0-2,yV-0.2,-8.5);
+  // escala de altura a la izquierda, como el eje "Altitude (km)" de meteoblue
+  put(label('cumbre 2,3 km',0.4,'#ffe7a8'),X0-2.2,yS,(ZT0+ZT1)/2);
+  for(const km of [4,6,9,12]) put(label(km+' km',0.4,'#c9d3e6'),X0-1.6,yAlt(km),(ZT0+ZT1)/2);
+  put(label('Nubes bajas',0.42,'#c9d3e6'),X0-2,yS*0.5,-8.5);
   tintClouds();
 
   // tres telescopios diminutos en la cumbre de cada cerro (máxima de cada día): es el mismo cerro, día tras día
@@ -610,12 +626,13 @@ function setHour(i,move){
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
   updateSky(i); markHour(i);
+  if(view==='dia'){setDay(i);}
   // hora visible sobre la línea del cursor
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
   cursorLbl.position.set(0,narrow()?16:14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
-  if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'){ctl.target.x+=dxs;cam.position.x+=dxs;}
+  if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'&&view!=='dia'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
   const dir=h.wind_direction_10m[i], ws=h.wind_speed_10m[i], ms=ws/3.6;
@@ -663,8 +680,31 @@ function startAuto(){
   autoP0.copy(cam.position); autoTg0.copy(ctl.target);
   autoA0=Math.atan2(cam.position.x-autoXc,cam.position.z+1);
 }
-// cualquier toque o rueda sobre la vista detiene el modo Auto y deja la cámara libre donde quedó
+// ---- modo Día: toma única de un solo cerro (el día elegido), girando despacio ----
+const clipL=new THREE.Plane(new THREE.Vector3(1,0,0),0), clipR=new THREE.Plane(new THREE.Vector3(-1,0,0),0);
+let dayKey='', dayXc=0, dayRot=true, dayT0=0, dayA0=0;
+renderer.localClippingEnabled=true;
+function applyClip(on){
+  world.traverse(o=>{ if(!o.material)return; (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.clippingPlanes=on?[clipL,clipR]:null;m.needsUpdate=true;}); });
+}
+function setDay(i){
+  const h=data.hourly, k=h.time[i].slice(0,10);
+  let a=i,b=i; while(a>0&&h.time[a-1].slice(0,10)===k)a--; while(b<N-1&&h.time[b+1].slice(0,10)===k)b++;
+  const x0=xOf(a)-DX/2, x1=xOf(b)+DX/2, old=dayXc;
+  clipL.constant=-x0; clipR.constant=x1; dayXc=(x0+x1)/2;
+  if(dayKey&&dayKey!==k&&!dayRot){ctl.target.x+=dayXc-old;cam.position.x+=dayXc-old;}
+  dayKey=k;
+}
+function dayCam(now){
+  const t=(now-dayT0)/1000, ang=dayA0+t*0.12, r=narrow()?30:24;
+  const tmax=Math.max(...data.hourly.temperature_2m), yc=(tmax+TBASE)*TS*0.75;
+  ctl.target.set(dayXc,yc,-1.5);
+  cam.position.set(dayXc+Math.sin(ang)*r,yc+(narrow()?9:7),-1.5+Math.cos(ang)*r);
+  cam.lookAt(ctl.target);
+}
+// cualquier toque o rueda sobre la vista detiene el giro (Auto o Día) y deja la cámara libre donde quedó
 function stopAuto(){
+  if(view==='dia'){dayRot=false;return;}          // en modo Día se queda el recorte del día, solo deja de girar
   if(view!=='auto')return;
   view='3d';
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.remove('on'));
@@ -673,6 +713,8 @@ renderer.domElement.addEventListener('pointerdown',stopAuto);
 renderer.domElement.addEventListener('wheel',stopAuto,{passive:true});
 function setView(v){
   const prev=view; view=v;
+  if(v==='dia'){ if(prev!=='dia'){dayRot=true;dayT0=performance.now();dayA0=0;dayKey='';} setDay(cur); applyClip(true); }
+  else if(prev==='dia') applyClip(false);
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
@@ -686,7 +728,7 @@ function setView(v){
     autoR=Math.max((W/2+4)/hf*(narrow()?0.55:1), 9/vf)*0.9;
     if(prev!=='auto')startAuto();                // al cambiar el tamaño de la ventana no reinicia
   }
-  const fd=v==='auto'?autoR*1.4:dist;
+  const fd=v==='auto'?autoR*1.4:v==='dia'?40:dist;
   scene.fog=new THREE.Fog(skyCol.getHex(),fd+25,fd+120);
   ctl.update();
 }
@@ -700,7 +742,7 @@ async function load(first){
     if(!r.ok){r=await fetch(API);multi=false;}                 // respaldo: modelo único de Open-Meteo
     if(!r.ok)throw new Error('HTTP '+r.status);
     const keep=data?data.hourly.time[cur]:null;
-    data=await r.json(); if(multi)blend(data); build(); buildHours();
+    data=await r.json(); if(multi)blend(data); build(); buildHours(); if(view==='dia')applyClip(true);
     let i=keep?data.hourly.time.indexOf(keep):-1; if(i<0)i=nowIndex();
     resize(); setHour(i,false); setView(view);
     const n=new Date();
@@ -760,7 +802,7 @@ function animWind(now){
 }
 (function loop(){
   requestAnimationFrame(loop);
-  if(view==='auto'&&data)autoCam(performance.now()); else ctl.update();
+  if(view==='auto'&&data)autoCam(performance.now()); else if(view==='dia'&&dayRot&&data)dayCam(performance.now()); else ctl.update();
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
