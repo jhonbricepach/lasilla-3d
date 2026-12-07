@@ -314,7 +314,6 @@ let cloudLight=1, cloudDusk=0;
 function tintClouds(){ const c=CLOUD_NIGHT.clone().lerp(CLOUD_DUSK,cloudDusk*0.6).lerp(CLOUD_DAY,cloudLight); cloudMats.forEach(m=>m.color.copy(c)); }
 
 // ---- telescopios en miniatura (cúpula doble tipo 3.6 m, edificio tipo NTT y una cúpula chica) ----
-let scopes=null;
 function makeScopes(){
   const g=new THREE.Group(), wh=new THREE.MeshLambertMaterial({color:0xeef1f5}), gr=new THREE.MeshLambertMaterial({color:0xaab3c0}), dk=new THREE.MeshLambertMaterial({color:0x6b7480});
   const dome=(r,h,x,z)=>{
@@ -333,11 +332,6 @@ function makeScopes(){
   dome(0.07,0.15,-0.28,0.1);
   g.scale.setScalar(1.6);
   return g;
-}
-function placeScopes(i){
-  if(!scopes)return;
-  const t=data.hourly.temperature_2m[i], y=Math.max(0.05,(t+TBASE)*TS);
-  scopes.position.set(xOf(i),y,(ZT0+ZT1)/2);
 }
 
 let world=new THREE.Group(); scene.add(world);
@@ -432,7 +426,7 @@ function build(){
     const ii=byDay[k]; if(ii.length<6)continue;
     let mx=ii[0],mn=ii[0];
     for(const i of ii){if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;if(h.temperature_2m[i]<h.temperature_2m[mn])mn=i;}
-    put(label(Math.round(h.temperature_2m[mx])+'°',0.7,'#ffd2b8'),xOf(mx),(h.temperature_2m[mx]+TBASE)*TS+0.8,(ZT0+ZT1)/2);
+    put(label(Math.round(h.temperature_2m[mx])+'°',0.7,'#ffd2b8'),xOf(mx),(h.temperature_2m[mx]+TBASE)*TS+1.3,(ZT0+ZT1)/2);
     put(label(Math.round(h.temperature_2m[mn])+'°',0.6,'#8fb4ff'),xOf(mn),(h.temperature_2m[mn]+TBASE)*TS+0.6,ZT1+0.3);
   }
 
@@ -462,8 +456,12 @@ function build(){
   put(label('Nubes bajas',0.45,'#c9d3e6'),X0-2,1.4,-8.5);
   tintClouds();
 
-  // tres telescopios diminutos sobre el cerro (se mueven con la hora elegida)
-  scopes=makeScopes(); world.add(scopes);
+  // tres telescopios diminutos en la cumbre de cada cerro (máxima de cada día): es el mismo cerro, día tras día
+  for(const k in byDay){
+    const ii=byDay[k]; if(ii.length<6)continue;
+    let mx=ii[0]; for(const i of ii) if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;
+    const sc=makeScopes(); sc.position.set(xOf(mx),Math.max(0.05,(h.temperature_2m[mx]+TBASE)*TS),(ZT0+ZT1)/2); world.add(sc);
+  }
 
   // lluvia
   const pg=new THREE.BoxGeometry(DX*0.8,1,0.9), pm=new THREE.MeshLambertMaterial({color:0x3b6cff});
@@ -559,7 +557,7 @@ function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
-  updateSky(i); markHour(i); placeScopes(i);
+  updateSky(i); markHour(i);
   // hora visible sobre la línea del cursor
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
