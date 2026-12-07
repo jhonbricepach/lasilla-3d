@@ -431,7 +431,7 @@ const CLOUD_DAY=new THREE.Color(0xffffff), CLOUD_NIGHT=new THREE.Color(0x4a5368)
 let cloudLight=1, cloudDusk=0;
 function tintClouds(){ const c=CLOUD_NIGHT.clone().lerp(CLOUD_DUSK,cloudDusk*0.6).lerp(CLOUD_DAY,cloudLight); cloudMats.forEach(m=>m.color.copy(c)); }
 
-// ---- Observatorio La Silla en miniatura: hotel–restaurante, NTT, 3,6 m y antena SEST, ubicados según el mapa ----
+// ---- NTT en miniatura sobre la cumbre (modelado según fotos) ----
 // coordenadas en píxeles del mapa (foto del cuadro): x = a lo largo del cerro, y = a lo ancho.
 // El lomo del cerro queda sobre la cumbre de la cinta (a lo largo del eje z): hotel y dormitorios
 // adelante, telescopios al medio y el 3,6 m / SEST al fondo (lado norte).
@@ -512,47 +512,13 @@ function makeLaSilla(){
   };
   const RL=L(0xd7dde5), CO=L(0xb9b4aa);
 
-  // --- 1) HOTEL – RESTAURANTE: bloque largo en terrazas (3 pisos escalonados), balcones con baranda,
-  //        ala baja hacia la derecha, sala de vidrio en la azotea, chimenea de piedra y antenas
-  {
-    const g=item(1050,790); g.rotation.y=-0.15;
-    const p1=facade(26,1,{lit:30}), p1e=facade(4,1,{lit:20}),
-          p2=facade(22,1,{lit:25,gh:0.6,gy:0.22}), p3=facade(14,1,{lit:20,gh:0.6,gy:0.22}),
-          ala=facade(12,2,{lit:15,gh:0.45}), top=facade(5,1,{glass:'#5f7d96',gx:0.04,gh:0.8,gy:0.1});
-    // planta baja (la más larga) y piso 2 y 3 retranqueados hacia atrás y a la izquierda
-    fbox(g,0.40,0.034,0.085,{front:p1,back:p1,side:p1e},0,0,0);
-    B(g,0.41,0.004,0.1,M.wh,0,0.034,0.004);                                   // losa + alero
-    fbox(g,0.33,0.03,0.07,{front:p2,back:p2,side:p1e},-0.03,0.038,-0.008);
-    B(g,0.34,0.004,0.085,M.wh,-0.03,0.068,-0.004);
-    fbox(g,0.22,0.028,0.058,{front:p3,back:p3,side:p1e},-0.075,0.072,-0.014);
-    B(g,0.235,0.005,0.07,M.wh,-0.075,0.1,-0.012);
-    // balcones corridos con baranda en el frente de cada terraza
-    rail(g,-0.2,0.048,0.2,0.048,0.038,0.009,RL);
-    rail(g,-0.195,0.03,0.135,0.03,0.072,0.008,RL);
-    for(let k=0;k<9;k++) B(g,0.003,0.03,0.003,M.wh,-0.18+k*0.045,0.038,0.03);  // pilares de la terraza
-    // ala baja a la derecha (dos pisos bajos, como la parte que baja por el cerro en la foto)
-    fbox(g,0.2,0.03,0.06,{front:ala,back:ala},0.29,0,0.012);
-    B(g,0.205,0.004,0.068,M.gr,0.29,0.03,0.012);
-    // sala vidriada en la azotea (izquierda) y caja de escalera con mástiles
-    fbox(g,0.06,0.022,0.04,{front:top,back:top,side:top},-0.15,0.105,-0.01);
-    B(g,0.066,0.003,0.046,M.wh,-0.15,0.127,-0.01);
-    B(g,0.018,0.05,0.018,M.wh,0.02,0.104,-0.02);
-    rod(g,[0.02,0.154,-0.02],[0.02,0.23,-0.02],0.0015,M.gr);
-    rod(g,[-0.13,0.13,-0.02],[-0.13,0.19,-0.02],0.0012,M.gr);
-    B(g,0.014,0.07,0.014,M.st,-0.205,0.06,0.0);                                // chimenea de piedra
-    B(g,0.05,0.012,0.03,M.wh,0.05,0.004,0.055).position.y=0.03;               // alero de la entrada
-    for(const s of [-1,1]) B(g,0.003,0.03,0.003,M.wh,0.05+s*0.022,0,0.068);
-    // equipos de clima en la azotea
-    for(let k=0;k<4;k++) B(g,0.012,0.008,0.01,M.gr,0.1+k*0.02,0.038,-0.03);
-  }
-
   // --- 2) NTT 3,58 m (según las fotos): edificio de chapa acanalada que gira entero sobre un pilar
   //        redondo de hormigón con baranda de postes naranjos. Al frente, la torre alta de la ranura con
   //        dos compuertas y remate con marcos; detrás y a los lados, el cuerpo bajo ancho y el cuerpo alto
   //        con tirantes diagonales; balcón semicircular con escalera al frente, escalera exterior atrás
   //        a la derecha, barandas en la azotea y, al lado, el edificio blanco de control con barandas azules.
   {
-    const g=item(1588,782); g.rotation.y=0.3;
+    const g=item(LS_PX0,LS_PY0); g.rotation.y=0.3;   // al centro de la cumbre
     // chapa acanalada: franjas verticales claras/oscuras y, si se pide, juntas horizontales
     const metal=(cols,rows,base)=>{
       const c=document.createElement('canvas'); c.width=Math.min(1024,cols*6); c.height=Math.max(32,rows*24);
@@ -642,63 +608,6 @@ function makeLaSilla(){
     B(g,0.1,0.012,0.008,CN,-0.07,0,0.11).position.y=0.006; rod(g,[-0.12,0.013,0.112],[-0.02,0.013,0.112],0.001,YE);
   }
 
-  // --- 3) ESO 3,6 m: gran cúpula blanca con ranura, sobre tambor con pasarela y edificio cuadrado alto;
-  //        torre de escalera, edificio bajo de servicio y pararrayos
-  {
-    const g=item(1708,792); g.rotation.y=-0.4;
-    const base=facade(12,2,{lit:15}), tor=facade(4,3,{lit:10,gh:0.3,gy:0.35}), st=facade(1,8,{gx:0.25,gh:0.4});
-    fbox(g,0.24,0.05,0.18,{front:base,back:base,side:base},0,0,0.02);        // edificio bajo de servicio
-    B(g,0.245,0.004,0.185,M.gr,0,0.05,0.02);
-    const T=0.15, HT=0.13;
-    fbox(g,T,HT,T,{front:tor,back:tor,side:tor},0,0.054,0);                  // edificio alto del telescopio
-    B(g,T+0.004,0.004,T+0.004,M.wh,0,0.054+HT,0);
-    fbox(g,0.035,0.19,0.035,{front:st,back:st,side:st},T/2+0.012,0,T/2-0.02);  // torre de escalera
-    B(g,0.04,0.004,0.04,M.gr,T/2+0.012,0.19,T/2-0.02);
-    const yd=0.054+HT+0.004, R=0.09;
-    C(g,R,R,0.045,M.wh,0,yd,0,40);                                             // tambor
-    C(g,R+0.012,R+0.012,0.003,M.gr,0,yd+0.004,0,40);                           // pasarela
-    for(let k=0;k<24;k++){const a=k/24*Math.PI*2; rod(g,[Math.cos(a)*(R+0.011),yd+0.007,Math.sin(a)*(R+0.011)],[Math.cos(a)*(R+0.011),yd+0.017,Math.sin(a)*(R+0.011)],0.0008,RL);}
-    {const tr=new THREE.Mesh(new THREE.TorusGeometry(R+0.011,0.0009,4,48),RL); tr.rotation.x=Math.PI/2; tr.position.y=yd+0.017; g.add(tr);}
-    const yc=yd+0.045;
-    C(g,R*1.01,R*1.01,0.006,M.gr,0,yc,0,40);                                   // anillo de giro de la cúpula
-    const dm=new THREE.Mesh(new THREE.SphereGeometry(R*1.01,40,20,0,Math.PI*2,0,Math.PI/2),M.wh); dm.position.y=yc+0.006; g.add(dm);
-    // ranura: gajo oscuro desde la cima hasta el tambor, con los rieles de las compuertas
-    const sl=new THREE.Mesh(new THREE.SphereGeometry(R*1.016,6,20,-0.17,0.34,0,Math.PI/2),M.dk); sl.position.y=yc+0.006; g.add(sl);
-    for(const s of [-1,1]){const rr=new THREE.Mesh(new THREE.SphereGeometry(R*1.024,2,20,s*0.2-0.02,0.04,0,Math.PI/2),M.gr); rr.position.y=yc+0.006; g.add(rr);}
-    // nervios de la cúpula
-    for(let k=0;k<12;k++){const t=new THREE.Mesh(new THREE.TorusGeometry(R*1.012,0.0008,3,24,Math.PI/2),M.sv);t.rotation.set(0,k/12*Math.PI*2,Math.PI/2);t.position.y=yc+0.006;t.rotation.order='YXZ';g.add(t);}
-    rod(g,[0,yc+0.006+R,0],[0,yc+R+0.07,0],0.0012,M.gr);                       // pararrayos
-  }
-
-  // --- 4) ANTENA SEST (15 m): pedestal de hormigón, plataforma, horquilla, cabina, plato con estructura
-  //        de respaldo, cuadrípode y subreflector
-  {
-    const g=item(1776,924); g.rotation.y=0.6;
-    C(g,0.04,0.03,0.06,CO,0,0,0,24);                                           // pedestal
-    C(g,0.045,0.045,0.006,M.gr,0,0.06,0,24);                                   // plataforma de azimut
-    rail(g,-0.04,0.02,0.04,0.02,0.066,0.008,RL);
-    for(const s of [-1,1]) B(g,0.008,0.06,0.03,M.wh,s*0.032,0.066,0);          // brazos de la horquilla
-    const el=new THREE.Group(); el.position.y=0.11; el.rotation.x=0.75; g.add(el);  // eje de elevación
-    rod(el,[-0.036,0,0],[0.036,0,0],0.006,M.gr);
-    B(el,0.05,0.04,0.04,M.wh,0,-0.025,0);                                      // cabina de receptores
-    const r=0.075, cap=0.62, dep=r*(1-Math.cos(cap))/Math.sin(cap);
-    const back=new THREE.Mesh(new THREE.CylinderGeometry(r*0.97,r*0.3,0.03,32,1,true),new THREE.MeshLambertMaterial({color:0xbcc4ce,side:THREE.DoubleSide}));
-    back.position.y=0.03; el.add(back);                                        // estructura de respaldo
-    const Rs=r/Math.sin(cap);
-    const bowl=new THREE.Mesh(new THREE.SphereGeometry(Rs,40,10,0,Math.PI*2,Math.PI-cap,cap),new THREE.MeshLambertMaterial({color:0xf6f7f9,side:THREE.DoubleSide}));
-    bowl.position.y=0.03+Rs-0.015; el.add(bowl);                               // plato
-    const yr=0.03-0.015+dep+0.002;
-    const rim=new THREE.Mesh(new THREE.TorusGeometry(r,0.0018,4,48),M.gr); rim.rotation.x=Math.PI/2; rim.position.y=0.03+0.015; el.add(rim);
-    // cuadrípode hasta el foco y subreflector
-    const yf=0.03+0.015+r*0.75;
-    for(let k=0;k<4;k++){const a=k*Math.PI/2+Math.PI/4; rod(el,[Math.cos(a)*r*0.92,0.045,Math.sin(a)*r*0.92],[0,yf,0],0.0012,M.gr);}
-    C(el,0.008,0.008,0.004,M.wh,0,yf,0,16);
-    C(el,0.006,0.004,0.02,M.wh,0,0.03-0.015+0.003,0,12);                       // bocina central
-    // caseta de control al lado
-    const cs=facade(3,1,{lit:30});
-    fbox(g,0.05,0.03,0.035,{front:cs,back:cs},0.0,0,0.075);
-    B(g,0.054,0.003,0.04,M.gr,0,0.03,0.075);
-  }
   LS_TPL=root; return root;
 }
 
@@ -848,8 +757,6 @@ function build(){
     const x0=xOf(mx), y0=yAt(x0), tpl=makeLaSilla(), ls=tpl.clone();
     ls.position.set(x0,y0,(ZT0+ZT1)/2);
     ls.children.forEach(c=>{c.position.y=yAt(x0+c.position.x)-y0;});
-    const rp=tpl.userData.road.map(([x,z])=>new THREE.Vector3(x,yAt(x0+x)-y0+0.004,z));
-    ls.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rp),new THREE.LineBasicMaterial({color:0x3a3f48})));
     world.add(ls);
   }
 
