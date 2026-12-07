@@ -598,7 +598,7 @@ function build(){
   cursor.add(cl); world.add(cursor);
   // nombre de cada capa, del color de la capa, pegado a la línea del cursor a la altura de la capa
   {
-    const BG='rgba(6,16,30,0.82)', sz=narrow()?0.9:1.0;
+    const BG='rgba(6,16,30,0.82)', sz=0.6;
     layerTags=[
       ['Temperatura','#ffb37a',ZT1+0.2,i=>(h.temperature_2m[i]+TBASE)*TS+0.35],
       ['Horas de sol','#e8e05a',-0.7,i=>1.4],
