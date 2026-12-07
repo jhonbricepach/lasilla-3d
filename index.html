@@ -49,6 +49,27 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #esoHints ul{margin:6px 0 0;padding-left:40px}
 #esoHints .t{color:#f00}
 #esoHints .c{color:#0ff}
+/* recorrido de 5 días (celular): una vuelta de 360° por día con el resumen en grande */
+#tour{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:14px 14px calc(14px + env(safe-area-inset-bottom));
+  background:linear-gradient(#070b1400,#070b14f2 26%);pointer-events:none}
+#tour[hidden]{display:none}
+#tBar{height:4px;border-radius:3px;background:#ffffff22;overflow:hidden;margin-bottom:12px}
+#tBar i{display:block;height:100%;width:0;background:#28c8ff}
+#tHead{display:flex;align-items:baseline;gap:10px;margin-bottom:2px}
+#tDay{font-size:26px;font-weight:700;line-height:1.1}
+#tCount{font-size:13px;opacity:.65;margin-left:auto}
+#tBig{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}
+#tMax{font-size:46px;font-weight:700;color:#ffb37a;line-height:1}
+#tMin{font-size:28px;font-weight:600;color:#8fb4ff;line-height:1}
+#tBig small{font-size:12px;opacity:.6;margin-left:-6px}
+#tSky{font-size:16px;margin-bottom:10px;opacity:.95}
+#tRow{display:flex;gap:8px}
+#tRow>div{flex:1;background:#111a2ccc;border-radius:10px;padding:8px 6px;text-align:center}
+#tRow b{display:block;font-size:19px;font-weight:700;white-space:nowrap}
+#tRow span{font-size:11px;opacity:.65}
+#tSkip{pointer-events:auto;margin-top:12px;width:100%;background:#18243d;min-height:46px;font-size:15px}
+#tourBtn{position:fixed;z-index:14;left:10px;top:78px;display:none;
+  pointer-events:auto;width:auto;background:#28c8ff;color:#06101e;font-weight:700;border-radius:999px;padding:7px 14px;min-height:0;font-size:13px}
 /* panel Satélite: imagen GOES-19 de la NASA alrededor del cerro */
 #satPan{position:fixed;inset:0;z-index:20;background:#070b14;display:flex;flex-direction:column}
 #satPan[hidden]{display:none}
@@ -80,6 +101,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   #hours{margin:0 0 6px}
   button{min-height:34px;padding:6px 4px;font-size:13px}
   #esoBtn{flex:1} #esoBtn .lg{display:none}
+  #satBtn .lg{display:none}
 }
 @media(min-width:900px){#bot{left:auto;width:520px;right:12px;bottom:12px;border-radius:14px;background:#070b14e6;padding:12px}}
 </style>
@@ -137,6 +159,20 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
     </div>
   </div>
 </div>
+<div id="tour" hidden>
+  <div id="tBar"><i></i></div>
+  <div id="tHead"><b id="tDay">—</b><span id="tCount">—</span></div>
+  <div id="tBig"><span id="tMax">—</span><small>máx</small><span id="tMin">—</span><small>mín</small></div>
+  <div id="tSky">—</div>
+  <div id="tRow">
+    <div><b id="tW">—</b><span>viento máx</span></div>
+    <div><b id="tG">—</b><span>ráfaga máx</span></div>
+    <div><b id="tC">—</b><span>nubes</span></div>
+    <div><b id="tR">—</b><span>lluvia</span></div>
+  </div>
+  <button id="tSkip">Ver el gráfico completo ✕</button>
+</div>
+<button id="tourBtn">▶ 5 días</button>
 <div id="msg">Cargando pronóstico…</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -760,6 +796,7 @@ function dayCam(now){
 }
 // cualquier toque o rueda sobre la vista detiene el giro (Auto o Día) y deja la cámara libre donde quedó
 function stopAuto(){
+  if(tour.on){tourEnd();return;}
   if(view==='dia'){dayRot=false;return;}          // en modo Día se queda el recorte del día, solo deja de girar
   if(view!=='auto')return;
   view='3d';
@@ -802,6 +839,10 @@ async function load(first){
     data=await r.json(); if(multi)blend(data); trimPast(data); build(); buildHours(); if(view==='dia')applyClip(true);
     let i=keep?data.hourly.time.indexOf(keep):-1; if(i<0)i=nowIndex();
     resize(); setHour(i,false); setView(view);
+    // si los datos se refrescan durante el recorrido, este sigue en el mismo día
+    if(tour.on){tour.days=tourData(); if(cursor)cursor.visible=false; tourStep(Math.min(tour.k,tour.days.length-1));}
+    else if(first&&narrow())tourStart();
+    else if(narrow())$('tourBtn').style.display='block';
     const n=new Date();
     $('upd').textContent='2294 m · actualizado '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+(multi?' · promedio ECMWF+GFS+CMA':' · modelo Open-Meteo');
     msg.hidden=true;
@@ -845,6 +886,7 @@ document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
 let windP=[], windGeo=null, layerTags=[], compass=null;
+let tour={on:false,k:0,t0:0,days:[]};   // recorrido de 5 días (se declara aquí porque el bucle de dibujo parte antes)
 const WIND_L=1.6, WIND_S=0.35;   // largo del recorrido y de cada estela
 function animWind(now){
   if(!windGeo)return;
@@ -859,7 +901,7 @@ function animWind(now){
 }
 (function loop(){
   requestAnimationFrame(loop);
-  if(view==='auto'&&data)autoCam(performance.now()); else if(view==='dia'&&dayRot&&data)dayCam(performance.now()); else ctl.update();
+  if(tour.on)tourCam(performance.now()); else if(view==='auto'&&data)autoCam(performance.now()); else if(view==='dia'&&dayRot&&data)dayCam(performance.now()); else ctl.update();
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
@@ -867,6 +909,76 @@ function animWind(now){
   if(cursor)moonSpr.position.set(cursor.position.x+moonDir.x*9,13.6+Math.max(0,moonDir.y)*6,-9.5+moonDir.z*2);
   renderer.render(scene,cam);
 })();
+// ---- recorrido de 5 días: al abrir en el celular, una vuelta de 360° por cada día con el resumen en grande ----
+const TOUR_SEC=7.5;                                   // segundos por día (una vuelta completa)
+function tourData(){
+  const h=data.hourly, by={}, ord=[];
+  h.time.forEach((t,i)=>{const k=t.slice(0,10); if(!by[k]){by[k]=[];ord.push(k);} by[k].push(i);});
+  const n=new Date(), pad=v=>String(v).padStart(2,'0');
+  const hoy=n.getFullYear()+'-'+pad(n.getMonth()+1)+'-'+pad(n.getDate());
+  return ord.filter(k=>k>=hoy&&by[k].length>=6).slice(0,5).map(k=>{   // desde hoy; el trozo de ayer queda fuera
+    const ii=by[k], T=ii.map(i=>h.temperature_2m[i]);
+    const nub=ii.map(i=>Math.max(h.cloud_cover_low[i],h.cloud_cover_mid[i],h.cloud_cover_high[i]));
+    return {k, ii,
+      max:Math.max(...T), min:Math.min(...T),
+      w:Math.max(...ii.map(i=>h.wind_speed_10m[i])), g:Math.max(...ii.map(i=>h.wind_gusts_10m[i])),
+      c:nub.reduce((a,b)=>a+b,0)/nub.length,
+      r:ii.reduce((a,i)=>a+h.precipitation[i],0),
+      mid:ii[Math.min(13,ii.length-1)]};
+  });
+}
+function tourPanel(d){
+  const dt=dayOf(d.k+'T12:00'), ms=d.w/3.6, mg=d.g/3.6;
+  $('tDay').textContent=DIAS_L[dt.getDay()]+' '+dt.getDate();
+  $('tCount').textContent='día '+(tour.k+1)+' de '+tour.days.length;
+  $('tMax').textContent=Math.round(d.max)+'°'; $('tMin').textContent=Math.round(d.min)+'°';
+  const cielo=d.c<15?'Despejado':d.c<40?'Algo nublado':d.c<70?'Parcial nublado':'Nublado';
+  const viento=ms>WIND_HI?' · viento fuerte':ms>=WIND_MID?' · viento moderado':'';
+  $('tSky').textContent=cielo+(d.r>=0.2?' · lluvia '+d.r.toFixed(1)+' mm':'')+viento;
+  $('tW').textContent=Math.round(d.w)+' km/h'; $('tG').textContent=Math.round(d.g)+' km/h';
+  $('tW').style.color=ms>WIND_HI?'#ef4444':ms>=WIND_MID?'#3b82f6':'#4ade80';
+  $('tG').style.color=mg>WIND_HI?'#ef4444':mg>=WIND_MID?'#3b82f6':'#4ade80';
+  $('tC').textContent=Math.round(d.c)+'%'; $('tR').textContent=d.r.toFixed(1)+' mm';
+}
+function tourStep(k){
+  if(k>=tour.days.length){tourEnd();return;}
+  tour.k=k; tour.t0=performance.now();
+  const d=tour.days[k];
+  setDay(d.ii[0]); applyClip(true); setHour(d.mid,false);
+  tourPanel(d);
+}
+function tourStart(){
+  if(!data)return;
+  tour.days=tourData(); if(!tour.days.length)return;
+  tour.on=true; view='tour';
+  $('tour').hidden=false; $('tourBtn').style.display='none';
+  $('bot').style.display='none'; $('leg').style.display='none';
+  if(compass)compass.visible=false;
+  if(cursor)cursor.visible=false;
+  scene.fog=new THREE.Fog(skyCol.getHex(),60,170);
+  tourStep(0);
+}
+function tourEnd(){
+  if(!tour.on)return;
+  tour.on=false; $('tour').hidden=true;
+  $('bot').style.display=''; $('leg').style.display='';
+  if(cursor)cursor.visible=true;
+  applyClip(false); setHour(nowIndex(),false); setView('3d');
+  if(narrow())$('tourBtn').style.display='block';
+}
+function tourCam(now){
+  const t=(now-tour.t0)/1000;
+  $('tBar').firstElementChild.style.width=Math.min(100,t/TOUR_SEC*100)+'%';
+  if(t>=TOUR_SEC){tourStep(tour.k+1);return;}
+  const ang=t/TOUR_SEC*Math.PI*2, r=narrow()?30:26;
+  const tmax=Math.max(...data.hourly.temperature_2m), yc=(tmax+TBASE)*TS*0.75;
+  ctl.target.set(dayXc,yc,-1.5);
+  cam.position.set(dayXc+Math.sin(ang)*r,yc+(narrow()?9:7),-1.5+Math.cos(ang)*r);
+  cam.lookAt(ctl.target);
+}
+$('tSkip').onclick=tourEnd;
+$('tourBtn').onclick=tourStart;
+
 resize(); load(true);
 setInterval(()=>load(false),30*60*1000);
 }
