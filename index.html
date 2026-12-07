@@ -49,6 +49,20 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #esoHints ul{margin:6px 0 0;padding-left:40px}
 #esoHints .t{color:#f00}
 #esoHints .c{color:#0ff}
+/* panel Satélite: imagen GOES-19 de la NASA alrededor del cerro */
+#satPan{position:fixed;inset:0;z-index:20;background:#070b14;display:flex;flex-direction:column}
+#satPan[hidden]{display:none}
+#satBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 12px;border-bottom:1px solid #223}
+#satBar b{flex:1;font-size:15px;min-width:180px}
+#satBar button{flex:none;min-height:34px;padding:6px 12px}
+#satBody{flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:flex-start;padding:12px}
+#satCv{width:min(94vw,calc(100vh - 150px),640px);aspect-ratio:1;border-radius:10px;background:#000;image-rendering:auto}
+#satInfo{width:min(94vw,340px);font-size:14px;line-height:1.45}
+#satInfo .st{font-size:18px;font-weight:700;padding:8px 12px;border-radius:10px;margin-bottom:8px}
+#satInfo .ok{background:#14532d}#satInfo .nb{background:#334155}#satInfo .al{background:#92400e}#satInfo .tm{background:#991b1b}
+#satInfo p{margin:6px 0}#satInfo small{opacity:.7}
+#satLeg{height:12px;border-radius:4px;margin:4px 0 2px;background:linear-gradient(90deg,#202020,#8a8a8a 38%,#e6e6e6 50%,#00c8ff 58%,#0050ff 66%,#ffe600 74%,#ff7a00 82%,#ff0000 90%,#ff00ff)}
+#satLegT{display:flex;justify-content:space-between;font-size:10px;opacity:.75}
 /* celular: todo más compacto para que la vista 3D tenga espacio */
 @media(max-width:640px){
   #top{padding:8px 10px 14px}
@@ -90,7 +104,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   <div id="info"></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
   <div id="hours" aria-label="Horas"></div>
-  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button></div>
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button><button id="satBtn">Sat<span class="lg">élite</span></button></div>
 </div>
 <div id="esoPan" hidden>
   <div id="esoBar"><b>La Silla · MeteoMonitor ESO</b><button id="esoUpd">Actualizar</button><button id="esoClose">✕ Cerrar</button></div>
@@ -107,6 +121,21 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
       </ul>
     </div>
   </div></div>
+</div>
+<div id="satPan" hidden>
+  <div id="satBar"><b>La Silla · Satélite GOES-19</b><button id="satIR" class="on">Infrarrojo</button><button id="satGC">Color</button><button id="satPlay">▶ Animar 2 h</button><button id="satUpd">Actualizar</button><button id="satClose">✕ Cerrar</button></div>
+  <div id="satBody">
+    <canvas id="satCv" width="600" height="600"></canvas>
+    <div id="satInfo">
+      <div id="satSt" class="st nb">Cargando imagen…</div>
+      <p id="satT"></p>
+      <p id="satIn"></p>
+      <p id="satOut"></p>
+      <p id="satTr"></p>
+      <div id="satLeg"></div><div id="satLegT"><span>+30°</span><span>0°</span><span>−30°</span><span>−45°</span><span>−60°</span><span>−80 °C</span></div>
+      <p><small>Círculo continuo: 30 km alrededor del cerro · punteado: 100 km. Infrarrojo = temperatura de la cima de las nubes (GOES-19 banda 13, cada 10 min). Cimas bajo −45 °C suelen ser tormentas. Las nubes bajas costeras (camanchaca) casi no se distinguen del suelo en infrarrojo: de día usa «Color». Imágenes NASA GIBS, llegan con ~20–40 min de retraso.</small></p>
+    </div>
+  </div>
 </div>
 <div id="msg">Cargando pronóstico…</div>
 
@@ -834,6 +863,144 @@ function animWind(now){
 resize(); load(true);
 setInterval(()=>load(false),30*60*1000);
 }
+
+// ---- panel Satélite: GOES-19 (GOES-East) desde NASA GIBS, centrado en La Silla ----
+const GIBS='https://gibs.earthdata.nasa.gov/', SAT_IR='GOES-East_ABI_Band13_Clean_Infrared', SAT_GC='GOES-East_ABI_GeoColor';
+const SAT_DLAT=1.0, SAT_DLON=1.0/Math.cos(LAT*Math.PI/180);   // recuadro de ~222 × 222 km
+const SAT_BOX=[LAT-SAT_DLAT,LON-SAT_DLON,LAT+SAT_DLAT,LON+SAT_DLON];
+const satCv=$('satCv'), satG=satCv.getContext('2d',{willReadFrequently:true});
+let satMode='ir', satFrames=[], satIdx=0, satPlayT=null, satTimer=null, satCM=null, satCoast=null, satNear=new Map();
+const satHM=d=>d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'});
+const isoZ=d=>d.toISOString().slice(0,19)+'Z';
+function satURL(layer,time,size,fmt){
+  return GIBS+'wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS='+layer+'&CRS=EPSG:4326&BBOX='+SAT_BOX.join(',')+
+    '&WIDTH='+size+'&HEIGHT='+size+'&FORMAT='+(fmt||'image/png')+(time?'&TIME='+time:'')+'&TRANSPARENT=TRUE';
+}
+function satImg(url){return new Promise((ok,ko)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=ko;im.src=url;});}
+// escala de colores oficial de la banda 13: cada color RGB = 1 °C
+async function satColormap(){
+  if(satCM)return satCM;
+  const x=await (await fetch(GIBS+'colormaps/v1.3/Clean_Longwave_Infrared_Window_Band.xml')).text(), m=new Map();
+  for(const e of x.matchAll(/rgb="(\d+),(\d+),(\d+)" transparent="false" sourceValue="([^"]+)"/g)){
+    const n=(e[4].match(/[-+]?\d+(\.\d+)?/g)||[]).map(Number); const t=n.length?n.reduce((a,b)=>a+b)/n.length:NaN;
+    // los grises de −78, −79 y −92 °C quedan fuera: se confunden con los grises claros (−15 a −20 °C) al interpolar
+    if(!(+e[1]===+e[2]&&+e[2]===+e[3]&&t<-60)) m.set((+e[1]<<16)|(+e[2]<<8)|+e[3], t);
+  }
+  return satCM=m;
+}
+function satTemp(r,g,b){
+  const k=(r<<16)|(g<<8)|b; let t=satCM.get(k); if(t!==undefined)return t;
+  t=satNear.get(k); if(t!==undefined)return t;
+  let bd=1e9; for(const [c,v] of satCM){const d=(((c>>16)&255)-r)**2+(((c>>8)&255)-g)**2+((c&255)-b)**2; if(d<bd){bd=d;t=v;}}
+  satNear.set(k,t); return t;
+}
+// colores realzados: suelo oscuro, nubes grises/blancas, cimas frías en colores de tormenta
+function satColor(t){
+  const st=[[30,[32,32,32]],[0,[138,138,138]],[-15,[230,230,230]],[-30,[0,200,255]],[-40,[0,80,255]],[-50,[255,230,0]],[-60,[255,122,0]],[-70,[255,0,0]],[-80,[255,0,255]]];
+  if(t>=st[0][0])return st[0][1];
+  for(let i=1;i<st.length;i++) if(t>=st[i][0]){const [a,ca]=st[i-1],[b,cb]=st[i],f=(a-t)/(a-b);return ca.map((v,j)=>Math.round(v+(cb[j]-v)*f));}
+  return st[st.length-1][1];
+}
+// lista de horas disponibles (cada 10 min) de las últimas ~3 h
+async function satTimes(layer){
+  const now=new Date(), a=new Date(now-3*3600e3);
+  const x=await (await fetch(GIBS+'wmts/epsg4326/best/1.0.0/'+layer+'/default/2km/all/'+isoZ(a)+'--'+isoZ(now)+'.xml')).text();
+  const dom=(x.match(/<Domain>([^<]*)<\/Domain>/)||[])[1]||'', out=[];
+  for(const seg of dom.split(',')){
+    const p=seg.split('/'); if(p.length<2){if(p[0])out.push(new Date(p[0]));continue;}
+    let t=new Date(p[0]); const e=new Date(p[1]), st=(+(p[2]||'PT10M').match(/\d+/)[0])*60e3;
+    if(t<a)t=new Date(a.getTime()+((st-((a-t)%st))%st));
+    for(;t<=e;t=new Date(+t+st)) out.push(new Date(t));
+  }
+  return out.filter(t=>t>=a&&t<=now).sort((p,q)=>p-q);
+}
+function satEmpty(im){const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.drawImage(im,0,0,16,16);
+  const d=g.getImageData(0,0,16,16).data;for(let i=3;i<d.length;i+=4)if(d[i]>0)return false;return true;}
+// km desde el cerro para cada pixel
+function satKm(x,y,n){const lat=SAT_BOX[2]-(y+0.5)/n*2*SAT_DLAT, lon=SAT_BOX[1]+(x+0.5)/n*2*SAT_DLON;
+  return Math.hypot((lon-LON)*111.32*Math.cos(LAT*Math.PI/180),(lat-LAT)*110.57);}
+// analiza un cuadro infrarrojo: nubes y cima más fría dentro de 30 km y entre 30 y 100 km
+function satAnalyze(im){
+  const n=im.width, c=document.createElement('canvas'); c.width=c.height=n; const g=c.getContext('2d'); g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,n,n), px=d.data, A={n:0,cl:0,cold:0,min:99}, B={n:0,cl:0,cold:0,min:99};
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const i=(y*n+x)*4; if(px[i+3]<200)continue;
+    const t=satTemp(px[i],px[i+1],px[i+2]), km=satKm(x,y,n), R=km<=30?A:km<=100?B:null;
+    const col=satColor(t); px[i]=col[0];px[i+1]=col[1];px[i+2]=col[2];
+    if(!R)continue; R.n++; if(t<(R===A?-10:-20))R.cl++; if(t<-45)R.cold++; if(t<R.min)R.min=t;  // afuera hay cordillera de 4–5 km, fría de noche: umbral más bajo
+  }
+  g.putImageData(d,0,0);
+  const f=R=>({n:R.n,cl:R.n?R.cl/R.n:0,cold:R.n?R.cold/R.n:0,min:R.min});
+  return {cv:c,inn:f(A),out:f(B)};
+}
+function satDraw(fr){
+  const W=satCv.width; satG.imageSmoothingEnabled=true; satG.fillStyle='#000'; satG.fillRect(0,0,W,W);
+  satG.drawImage(fr.cv||fr.im,0,0,W,W);
+  if(satCoast)satG.drawImage(satCoast,0,0,W,W);
+  const cx=W/2, kmPx=W/(2*SAT_DLAT*110.57);
+  satG.lineWidth=2.5; satG.strokeStyle='#28c8ff'; satG.beginPath(); satG.arc(cx,cx,30*kmPx,0,7); satG.stroke();
+  satG.setLineDash([6,6]); satG.lineWidth=1.5; satG.strokeStyle='#ffffffaa'; satG.beginPath(); satG.arc(cx,cx,100*kmPx,0,7); satG.stroke(); satG.setLineDash([]);
+  satG.fillStyle='#ff3b3b'; satG.beginPath(); satG.arc(cx,cx,5,0,7); satG.fill(); satG.strokeStyle='#fff'; satG.lineWidth=1.5; satG.stroke();
+  satG.font='600 15px system-ui,sans-serif'; satG.lineWidth=3; satG.strokeStyle='#000';
+  const tx=(t,x,y,c)=>{satG.strokeText(t,x,y);satG.fillStyle=c;satG.fillText(t,x,y);};
+  tx('La Silla',cx+9,cx-8,'#fff'); tx('30 km',cx+30*kmPx*0.72,cx+30*kmPx*0.72+14,'#28c8ff'); tx('100 km',cx+100*kmPx*0.71,cx+100*kmPx*0.71+14,'#ddd');
+  tx('N ↑',W-44,24,'#fff');
+  const loc=satHM(fr.t);
+  tx((satMode==='ir'?'Infrarrojo ':'Color ')+loc+' h',10,W-12,'#fff');
+}
+function satReport(){
+  const last=satFrames[satFrames.length-1]; if(!last)return;
+  const ago=Math.round((Date.now()-last.t)/60000), loc=satHM(last.t);
+  $('satT').innerHTML='Última imagen: <b>'+loc+' h</b> (hace '+ago+' min)';
+  const a=last.an; if(!a){$('satSt').className='st nb';$('satSt').textContent='Vista en color';$('satIn').innerHTML='De día: color real (nubes blancas). De noche: nubes bajas / camanchaca en <b style="color:#9cc8ff">celeste</b>, nubes altas en gris claro, luces de ciudades en naranjo. El análisis de tormentas está en «Infrarrojo».';$('satOut').textContent='';$('satTr').textContent='';return;}
+  const pc=v=>Math.round(v*100)+'%', tm=v=>v>90?'--':Math.round(v)+' °C';
+  let cls='ok',txt='Despejado en 30 km';
+  if(a.inn.cold>0.02){cls='tm';txt='Posible tormenta en 30 km';}
+  else if(a.out.cold>0.02){cls='al';txt='Tormenta cerca (30–100 km)';}
+  else if(a.inn.cl>0.05){cls='nb';txt='Nubes sobre el cerro';}
+  $('satSt').className='st '+cls; $('satSt').textContent=txt;
+  $('satIn').innerHTML='<b>Dentro de 30 km:</b> nubes '+pc(a.inn.cl)+' · cima más fría '+tm(a.inn.min);
+  $('satOut').innerHTML='<b>Entre 30 y 100 km:</b> nubes '+pc(a.out.cl)+(a.out.cold>0?' · cimas de tormenta '+pc(a.out.cold):'')+' · más fría '+tm(a.out.min);
+  const first=satFrames.find(f=>f.an);
+  if(first&&first!==last){
+    const h=Math.round((last.t-first.t)/600000)/6, d=a.out.cl-first.an.out.cl, di=a.inn.cl-first.an.inn.cl;
+    $('satTr').innerHTML='<b>Tendencia ('+h.toFixed(1).replace('.',',')+' h):</b> '+
+      (di>0.05?'aumentan las nubes sobre el cerro':di<-0.05?'disminuyen las nubes sobre el cerro':'sobre el cerro sin cambio')+'; alrededor '+
+      (d>0.05?'se acercan / crecen nubes':d<-0.05?'se retiran nubes':'estable')+'.';
+  } else $('satTr').textContent='Pulsa «Animar 2 h» para ver la tendencia.';
+}
+async function satLoad(anim){
+  satStop(); $('satSt').className='st nb'; $('satSt').textContent='Cargando imagen…';
+  try{
+    const layer=satMode==='ir'?SAT_IR:SAT_GC, size=satMode==='ir'?300:600;
+    if(satMode==='ir')await satColormap();
+    if(!satCoast)satCoast=await satImg(satURL('Coastlines_15m',null,600)).catch(()=>null);
+    let times=await satTimes(layer); if(!times.length)throw new Error('sin horas');
+    // la última hora anunciada a veces aún no tiene imagen (sale vacía): se descartan los cuadros vacíos
+    const one=async t=>{try{const im=await satImg(satURL(layer,isoZ(t),size)); if(satEmpty(im))return null; const fr={t,im};
+      if(satMode==='ir'){const a=satAnalyze(im); if(a.inn.n<20)return null; fr.cv=a.cv;fr.an=a;} return fr;}catch(e){return null;}};
+    let frames=[];
+    if(anim) frames=(await Promise.all(times.slice(-16).map(one))).filter(Boolean).slice(-13);
+    else for(const t of times.slice(-6).reverse()){const fr=await one(t); if(fr){frames=[fr];break;}}
+    satFrames=frames; if(!satFrames.length)throw new Error('sin imágenes recientes');
+    satIdx=satFrames.length-1; satDraw(satFrames[satIdx]); satReport();
+    if(anim&&satFrames.length>1){$('satPlay').textContent='■ Detener'; satIdx=0;
+      satPlayT=setInterval(()=>{satIdx=(satIdx+1)%(satFrames.length+3); satDraw(satFrames[Math.min(satIdx,satFrames.length-1)]);},450);}
+  }catch(e){$('satSt').className='st tm';$('satSt').textContent='No se pudo cargar la imagen satelital';$('satT').textContent=String(e.message||e);}
+}
+function satStop(){clearInterval(satPlayT);satPlayT=null;$('satPlay').textContent='▶ Animar 2 h';}
+function satOpen(on){
+  $('satPan').hidden=!on; satStop(); clearInterval(satTimer);
+  if(on){satLoad(false); satTimer=setInterval(()=>{if(!satPlayT)satLoad(false);},600000);}
+}
+function satSetMode(m){satMode=m;$('satIR').classList.toggle('on',m==='ir');$('satGC').classList.toggle('on',m==='gc');$('satLeg').style.visibility=$('satLegT').style.visibility=m==='ir'?'':'hidden';satLoad(false);}
+$('satBtn').onclick=()=>satOpen(true);
+$('satClose').onclick=()=>satOpen(false);
+$('satUpd').onclick=()=>satLoad(false);
+$('satIR').onclick=()=>satSetMode('ir');
+$('satGC').onclick=()=>satSetMode('gc');
+$('satPlay').onclick=()=>{if(satPlayT){satStop();satIdx=satFrames.length-1;satDraw(satFrames[satIdx]);}else satLoad(true);};
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('satPan').hidden)satOpen(false);});
 }
 </script>
 </body>
