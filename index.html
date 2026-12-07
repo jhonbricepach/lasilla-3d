@@ -590,36 +590,25 @@ function build(){
     }
   }
 
-  // nombre de cada capa, del color de la capa, al inicio de cada día (siempre por delante de todo)
-  {
-    const BG='rgba(6,16,30,0.8)', sz=narrow()?0.8:0.7;
-    // [nombre, color, z, desfase en x] — las capas de viento están juntas, así que se escalonan a lo largo del día
-    const capas=[
-      ['Temperatura','#ffb37a',ZT1+0.2,0],
-      ['Horas de sol','#e8e05a',-0.7,4],
-      ['Lluvia','#8fa8ff',ZP,8],
-      ['Ráfagas','#b4c0dc',ZG,0],
-      ['Dirección del viento','#7ef0a8',ZA,4],
-      ['Viento','#28c8ff',ZS,8],
-      ['Luna','#dfe8ff',5.35,0]
-    ];
-    dayNames=new THREE.Group(); world.add(dayNames);
-    for(let i=0;i<N;i++){
-      if(i&&h.time[i].slice(11,13)!=='00')continue;
-      for(const [t,c,z,dx] of capas){
-        if(i+dx/DX>=N)continue;
-        const s=label(t,sz,c,BG); s.center.set(0,0.5); s.material.depthTest=false; s.renderOrder=10;
-        s.position.set(xOf(i)-DX/2+0.15+dx,0.45,z); dayNames.add(s);
-      }
-    }
-  }
-
   // cursor de la hora elegida
   cursor=new THREE.Group();
   const cp=new THREE.Mesh(new THREE.PlaneGeometry(15,13.5),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.07,side:THREE.DoubleSide,depthWrite:false}));
   cp.rotation.y=Math.PI/2; cp.position.set(0,6.75,-1); cursor.add(cp);
   const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
   cursor.add(cl); world.add(cursor);
+  // nombre de cada capa, del color de la capa, pegado a la línea del cursor a la altura de la capa
+  {
+    const BG='rgba(6,16,30,0.82)', sz=narrow()?0.9:1.0;
+    layerTags=[
+      ['Temperatura','#ffb37a',ZT1+0.2,i=>(h.temperature_2m[i]+TBASE)*TS+0.35],
+      ['Horas de sol','#e8e05a',-0.7,i=>1.4],
+      ['Lluvia','#8fa8ff',ZP,i=>Math.max(0.08,h.precipitation[i]*2)+2.6],
+      ['Ráfagas','#b4c0dc',ZG,i=>h.wind_gusts_10m[i]*WS+0.35],
+      ['Dirección del viento','#7ef0a8',ZA,i=>Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+2.3],
+      ['Viento','#28c8ff',ZS,i=>h.wind_speed_10m[i]*WS+0.35],
+      ['Luna','#dfe8ff',5.35,i=>0.35]
+    ].map(([t,c,z,yf])=>{const s=label(t,sz,c,BG); s.center.set(0,0.5); s.material.depthTest=false; s.renderOrder=10; s.position.set(0.3,0,z); cursor.add(s); return {s,yf};});
+  }
 }
 
 // tira de horas: todas las horas de cada día, con temperatura y color de viento
@@ -656,6 +645,7 @@ function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
+  for(const t of layerTags) t.s.position.y=t.yf(i);
   updateSky(i); markHour(i);
   if(view==='dia'){setDay(i);}
   // hora visible sobre la línea del cursor
@@ -818,7 +808,7 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
-let windP=[], windGeo=null, dayNames=null;
+let windP=[], windGeo=null, layerTags=[];
 const WIND_L=1.6, WIND_S=0.35;   // largo del recorrido y de cada estela
 function animWind(now){
   if(!windGeo)return;
