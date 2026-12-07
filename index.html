@@ -546,40 +546,100 @@ function makeLaSilla(){
     for(let k=0;k<4;k++) B(g,0.012,0.008,0.01,M.gr,0.1+k*0.02,0.038,-0.03);
   }
 
-  // --- 2) NTT 3,58 m: edificio-caja que gira entero sobre un pilar de hormigón, paneles verticales,
-  //        compuertas de la ranura al frente, rejillas de ventilación, escalera exterior en zigzag y barandas arriba
+  // --- 2) NTT 3,58 m (según las fotos): edificio de chapa acanalada que gira entero sobre un pilar
+  //        redondo de hormigón con baranda de postes naranjos. Al frente, la torre alta de la ranura con
+  //        dos compuertas y remate con marcos; detrás y a los lados, el cuerpo bajo ancho y el cuerpo alto
+  //        con tirantes diagonales; balcón semicircular con escalera al frente, escalera exterior atrás
+  //        a la derecha, barandas en la azotea y, al lado, el edificio blanco de control con barandas azules.
   {
     const g=item(1588,782); g.rotation.y=0.3;
-    const W=0.12,H=0.15,Y0=0.03;
-    C(g,0.072,0.068,Y0,CO);                                                    // pilar/base de hormigón
-    B(g,0.15,0.004,0.15,M.gr,0,Y0,0);                                          // anillo de giro
-    const rib=facade(14,1,{wall:'#d9dee5',glass:'#d9dee5',ribs:1}),
-          lou=facade(6,8,{wall:'#d9dee5',glass:'#6b7480',gx:0.15,gh:0.25,gy:0.4,ribs:1});
-    fbox(g,W,H,W,{front:rib,back:rib,side:lou,top:M.sv},0,Y0+0.004,0);
-    // compuertas de la ranura (dos hojas oscuras al frente) con su junta
-    for(const s of [-1,1]) B(g,0.026,H*0.96,0.004,M.dk,s*0.0135,Y0+0.006,W/2+0.002);
-    B(g,0.002,H*0.96,0.005,M.gr,0,Y0+0.006,W/2+0.003);
-    B(g,0.06,0.006,0.012,M.dk,0,Y0+H-0.002,W/2-0.004);                        // ranura en el techo
-    // estructura y barandas de la azotea
-    B(g,W+0.006,0.006,W+0.006,M.gr,0,Y0+H+0.004,0);
-    const yt=Y0+H+0.01;
-    rail(g,-W/2,-W/2,W/2,-W/2,yt,0.01,RL); rail(g,-W/2,W/2,W/2,W/2,yt,0.01,RL);
-    rail(g,-W/2,-W/2,-W/2,W/2,yt,0.01,RL); rail(g,W/2,-W/2,W/2,W/2,yt,0.01,RL);
-    B(g,0.02,0.012,0.02,M.gr,-0.03,yt,-0.03);
-    // escalera exterior en zigzag por el costado derecho
-    const xs=W/2+0.012, fl=5, dh=H/fl;
-    for(let k=0;k<fl;k++){
-      const y0=Y0+0.004+k*dh, za=(k%2?0.045:-0.045), zb=-za;
-      rod(g,[xs,y0,za],[xs,y0+dh,zb],0.0035,M.gr);                             // tramo
-      rail(g,xs+0.008,za,xs+0.008,zb,y0+0.004,0.01,RL);
-      B(g,0.022,0.003,0.02,M.gr,xs,y0+dh,zb);                                  // descanso
+    // chapa acanalada: franjas verticales claras/oscuras y, si se pide, juntas horizontales
+    const metal=(cols,rows,base)=>{
+      const c=document.createElement('canvas'); c.width=Math.min(1024,cols*6); c.height=Math.max(32,rows*24);
+      const x=c.getContext('2d'); x.fillStyle=base||'#e3e8ee'; x.fillRect(0,0,c.width,c.height);
+      for(let k=0;k<cols;k++){x.fillStyle='rgba(120,132,150,0.45)';x.fillRect(k*6+4,0,2,c.height);x.fillStyle='rgba(255,255,255,0.6)';x.fillRect(k*6+1,0,1,c.height);}
+      x.fillStyle='rgba(90,100,115,0.7)'; for(let r=1;r<rows;r++) x.fillRect(0,r*c.height/rows-1,c.width,2);
+      const t=new THREE.CanvasTexture(c); t.anisotropy=4; return new THREE.MeshLambertMaterial({map:t});
+    };
+    const MS=metal(60,1), MS2=metal(40,1), MSs=metal(30,1), DOOR=metal(24,7,'#d4dae2'), DOORh=metal(10,1,'#cfd6de');
+    const BL=L(0x2f6fd6), OR=L(0xd8612a), CN=L(0xbdb8ae), YE=L(0xe2b93b);
+    // pilar redondo de hormigón con su baranda (postes naranjos y tubo blanco)
+    const Y0=0.03, RP=0.11;
+    C(g,RP,RP*1.03,Y0,CN,0,0,0,40);
+    for(let k=0;k<20;k++){const a=k/20*Math.PI*2; rod(g,[Math.cos(a)*(RP-0.004),Y0,Math.sin(a)*(RP-0.004)],[Math.cos(a)*(RP-0.004),Y0+0.012,Math.sin(a)*(RP-0.004)],0.0012,OR);}
+    {const t=new THREE.Mesh(new THREE.TorusGeometry(RP-0.004,0.0012,4,60),RL);t.rotation.x=Math.PI/2;t.position.y=Y0+0.012;g.add(t);}
+    C(g,0.092,0.092,0.004,M.gr,0,Y0,0,40);                                     // corona de giro
+    const y1=Y0+0.004;
+    // cuerpo bajo ancho (todo el contorno) y cuerpo medio
+    fbox(g,0.15,0.035,0.15,{front:MS,back:MS,side:MS,top:M.sv},0,y1,0);
+    B(g,0.154,0.003,0.154,M.wh,0,y1+0.035,0);                                  // cornisa
+    fbox(g,0.15,0.06,0.115,{front:MS,back:MS,side:MS,top:M.sv},0,y1+0.038,-0.017);
+    B(g,0.153,0.003,0.118,M.wh,0,y1+0.098,-0.017);
+    // cuerpo alto (detrás de la torre), un poco más angosto, con barandas en la azotea
+    const yU=y1+0.101;
+    fbox(g,0.1,0.042,0.1,{front:MS2,back:MS2,side:MS2,top:M.sv},0,yU,-0.025);
+    B(g,0.103,0.003,0.103,M.wh,0,yU+0.042,-0.025);
+    const yR=yU+0.045;
+    rail(g,-0.05,-0.075,0.05,-0.075,yR,0.01,RL); rail(g,-0.05,-0.075,-0.05,0.025,yR,0.01,RL); rail(g,0.05,-0.075,0.05,0.025,yR,0.01,RL);
+    B(g,0.012,0.008,0.012,M.gr,0.025,yR,-0.05);                                // equipos en el techo
+    // torre frontal de la ranura: dos compuertas con juntas horizontales, separadas por una línea
+    const TW=0.064, TZ=0.03, TD=0.06, TH=0.165;
+    fbox(g,TW,TH,TD,{front:DOOR,back:MSs,side:MSs,top:M.sv},0,y1+0.035,TZ);
+    B(g,0.0012,TH*0.9,0.002,M.dk,0,y1+0.05,TZ+TD/2+0.0008);                    // junta entre las compuertas
+    for(const s of [-1,1]) B(g,0.002,TH*0.95,0.003,M.wh,s*TW/2,y1+0.035,TZ+TD/2);   // marcos laterales
+    B(g,TW+0.01,0.004,0.008,M.wh,0,y1+0.05,TZ+TD/2+0.002);                     // viga bajo las compuertas
+    for(const s of [-1,0,1]) rod(g,[s*0.02,y1+0.05,TZ+TD/2+0.005],[s*0.02,y1+0.038,TZ+TD/2],0.001,M.wh);
+    // remate de la torre: caja chica con dos marcos encima
+    const yT=y1+0.035+TH;
+    fbox(g,TW*0.92,0.016,TD*0.75,{front:DOORh,back:DOORh,side:DOORh,top:M.sv},0,yT,TZ-0.005);
+    for(const s of [-1,1]){const x=s*TW*0.33, y=yT+0.016;
+      rod(g,[x-0.004,y,TZ],[x-0.004,y+0.012,TZ],0.0007,RL); rod(g,[x+0.004,y,TZ],[x+0.004,y+0.012,TZ],0.0007,RL); rod(g,[x-0.004,y+0.012,TZ],[x+0.004,y+0.012,TZ],0.0007,RL);}
+    // tirantes diagonales: desde lo alto de la torre bajan a los hombros del cuerpo medio
+    for(const s of [-1,1]){
+      rod(g,[s*TW/2,yT-0.005,TZ-TD/2+0.004],[s*0.075,y1+0.1,TZ-TD/2+0.004],0.0016,M.wh);
+      rod(g,[s*0.05,yU+0.042,-0.075],[s*0.075,y1+0.1,-0.074],0.0014,M.wh);     // tirantes de los costados
+      rod(g,[s*0.05,yU+0.042,0.0],[s*0.075,y1+0.1,0.0],0.0014,M.wh);
     }
-    rod(g,[xs,Y0+0.004,0.06],[xs,Y0+H+0.004,0.06],0.0015,M.gr);                // soportes
-    rod(g,[xs,Y0+0.004,-0.06],[xs,Y0+H+0.004,-0.06],0.0015,M.gr);
-    // edificio anexo bajo (control y servicios)
-    const an=facade(10,1,{lit:20});
-    fbox(g,0.17,0.045,0.07,{front:an,back:an},0,0,0.11);
-    B(g,0.175,0.004,0.075,M.gr,0,0.045,0.11);
+    // balcón semicircular al frente de la torre, con baranda, ménsulas y escalera desde la izquierda
+    const yB=y1+0.07, zB=TZ+TD/2, RB=0.05;
+    const bal=new THREE.Mesh(new THREE.CylinderGeometry(RB,RB,0.003,24,1,false,-Math.PI/2,Math.PI),M.sv);
+    bal.position.set(0,yB,zB); g.add(bal);
+    for(let k=0;k<=12;k++){const a=-Math.PI/2+k/12*Math.PI, x=Math.sin(a)*RB, z=zB+Math.cos(a)*RB;
+      rod(g,[x,yB,z],[x,yB+0.011,z],0.0007,RL);
+      if(k) {const a0=-Math.PI/2+(k-1)/12*Math.PI; rod(g,[Math.sin(a0)*RB,yB+0.011,zB+Math.cos(a0)*RB],[x,yB+0.011,z],0.0008,RL);}}
+    for(const s of [-1,1]) rod(g,[s*0.025,yB,zB+0.03],[s*0.025,yB-0.022,zB],0.0012,M.wh);   // ménsulas
+    rod(g,[-0.075,y1+0.036,zB-0.005],[-0.045,yB,zB+0.01],0.003,M.gr);             // escalera al balcón
+    rail(g,-0.08,zB-0.002,-0.05,zB+0.012,y1+0.036,0.012,RL);
+    B(g,0.02,0.003,0.02,M.gr,-0.078,y1+0.036,zB-0.008);
+    // escalera exterior atrás a la derecha, de la base hasta la azotea (tramos en zigzag dentro de un marco)
+    const xs=0.085, zs=-0.06, fl=5, dh=(yR-y1)/fl;
+    for(const dz of [-0.012,0.012]) rod(g,[xs+0.012,y1,zs+dz],[xs+0.012,yR+0.012,zs+dz],0.0011,RL);
+    for(let k=0;k<fl;k++){const y=y1+k*dh, a=k%2?-0.012:0.012;
+      rod(g,[xs,y,zs+a],[xs,y+dh,zs-a],0.0028,M.gr); B(g,0.02,0.002,0.016,M.gr,xs,y+dh,zs-a);
+      rod(g,[xs+0.012,y+0.01,zs+a],[xs+0.012,y+dh+0.01,zs-a],0.0008,RL);}
+    rod(g,[xs,yR,zs],[0.05,yR,zs],0.002,M.gr);                                 // pasarela a la azotea
+    // edificio blanco de control, pegado a la derecha: puertas grises, rejillas y barandas azules
+    {
+      const cw=0.13, cd=0.09, chh=0.045, cx=0.135, cz=0.035;
+      const fc=(()=>{const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');
+        x.fillStyle='#eeece6';x.fillRect(0,0,256,64);
+        x.fillStyle='#aeb7c2';x.fillRect(20,22,26,42);x.fillRect(150,14,60,50);
+        x.fillStyle='#8f99a5';x.fillRect(56,20,30,44);x.fillStyle='#6d7682';for(let i=0;i<8;i++)x.fillRect(58,22+i*5,26,2);
+        x.fillStyle='#7b8592';x.fillRect(179,14,2,50);x.fillRect(150,38,60,1);
+        const t=new THREE.CanvasTexture(c);return new THREE.MeshLambertMaterial({map:t});})();
+      fbox(g,cw,chh,cd,{front:fc,back:M.wh,side:M.wh,top:L(0xd8d6d0)},cx,0,cz);
+      B(g,cw,0.004,0.012,L(0xdcdad4),cx,0,cz+cd/2+0.006);                      // vereda frente a las puertas
+      const yb=chh;
+      rail(g,cx-cw/2,cz+cd/2,cx+cw/2,cz+cd/2,yb,0.01,BL); rail(g,cx+cw/2,cz-cd/2,cx+cw/2,cz+cd/2,yb,0.01,BL);
+      rail(g,cx-cw/2+0.03,cz+cd/2+0.012,cx+0.02,cz+cd/2+0.012,0.004,0.01,BL);  // baranda de la vereda
+      rod(g,[cx-cw/2+0.03,0.004,cz+cd/2+0.012],[cx-cw/2+0.015,0.0,cz+cd/2+0.03],0.002,BL);
+      rod(g,[cx-cw/2,yb,cz-0.02],[cx-cw/2-0.02,yB+0.01,cz-0.01],0.0025,M.gr);   // escalera del techo hacia el NTT
+      rail(g,cx-cw/2,cz-0.012,cx-cw/2-0.02,cz-0.002,yb+0.01,0.01,RL);
+    }
+    // explanada de hormigón al frente con las líneas amarillas
+    B(g,0.24,0.002,0.12,CN,0.02,0,0.17);
+    rod(g,[-0.08,0.0025,0.16],[0.05,0.0025,0.16],0.0012,YE); rod(g,[0.05,0.0025,0.16],[0.09,0.0025,0.22],0.0012,YE);
+    B(g,0.1,0.012,0.008,CN,-0.07,0,0.11).position.y=0.006; rod(g,[-0.12,0.013,0.112],[-0.02,0.013,0.112],0.001,YE);
   }
 
   // --- 3) ESO 3,6 m: gran cúpula blanca con ranura, sobre tambor con pasarela y edificio cuadrado alto;
