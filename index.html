@@ -286,28 +286,46 @@ function moonInfo(i){
 }
 
 // ---- texturas de nubes hechas a mano en un canvas (cúmulo esponjoso y cirro alargado) ----
-function makeCloudTex(kind){
-  const c=document.createElement('canvas'); c.width=256; c.height=kind==='cirrus'?96:160;
-  const g=c.getContext('2d'); let sd=kind==='cirrus'?3:11; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
-  const W2=c.width, H2=c.height;
-  const blobs=kind==='cirrus'?40:34;
-  for(let k=0;k<blobs;k++){
-    const x=W2*(0.15+0.7*rn()), y=kind==='cirrus'?H2*(0.3+0.4*rn()):H2*(0.35+0.4*rn())-(Math.abs(x-W2/2)<W2*0.25?H2*0.12*rn():0);
-    const r=kind==='cirrus'?H2*(0.12+0.15*rn()):H2*(0.14+0.2*rn());
-    g.save(); g.translate(x,y); if(kind==='cirrus'){g.rotate(-0.15+0.1*rn());g.scale(3.5,0.5);}
-    const gr=g.createRadialGradient(0,-r*0.25,0,0,0,r);
-    const top=kind==='cirrus'?0.18:0.5;
-    gr.addColorStop(0,'rgba(255,255,255,'+top+')'); gr.addColorStop(0.6,'rgba(236,240,248,'+top*0.55+')'); gr.addColorStop(1,'rgba(220,226,238,0)');
-    g.fillStyle=gr; g.beginPath(); g.arc(0,0,r,0,2*Math.PI); g.fill(); g.restore();
+function makeCloudTex(kind,seed){
+  // cúmulo: coliflor con base plana, luz desde arriba y base gris; estrato: manto ancho y bajo; cirro: hebras finas
+  const c=document.createElement('canvas'); c.width=256; c.height=kind==='cirrus'?96:kind==='stratus'?96:192;
+  const g=c.getContext('2d'), W2=c.width, H2=c.height;
+  let sd=seed*7919+13; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
+  if(kind==='cirrus'){
+    g.lineCap='round';
+    for(let k=0;k<70;k++){
+      const x=W2*(0.1+0.6*rn()), y=H2*(0.25+0.5*rn()), L=W2*(0.15+0.3*rn()), bend=(rn()-0.5)*H2*0.5;
+      g.strokeStyle='rgba(255,255,255,'+(0.04+0.1*rn())+')'; g.lineWidth=1+rn()*4;
+      g.beginPath(); g.moveTo(x,y); g.quadraticCurveTo(x+L*0.5,y+bend,x+L,y+bend*0.3-H2*0.1*rn()); g.stroke();
+    }
+    g.filter='blur(2px)'; g.drawImage(c,0,0); g.filter='none';
+    return new THREE.CanvasTexture(c);
   }
-  if(kind!=='cirrus'){ // base algo más gris, como sombra
-    g.globalCompositeOperation='source-atop';
-    const sh=g.createLinearGradient(0,H2*0.35,0,H2); sh.addColorStop(0,'rgba(0,0,0,0)'); sh.addColorStop(1,'rgba(90,100,120,0.45)');
-    g.fillStyle=sh; g.fillRect(0,0,W2,H2);
+  const flat=kind==='stratus', base=H2*(flat?0.68:0.78);
+  // varias pasadas: bultos grandes y luego chicos en el borde para dar volumen
+  const passes=flat?[[26,0.16,0.3],[60,0.07,0.22]]:[[9,0.2,0.55],[24,0.12,0.5],[70,0.05,0.4]];
+  for(const [n,rr,al] of passes){
+    for(let k=0;k<n;k++){
+      const t=rn(), x=W2*(0.14+0.72*t);
+      const hump=flat?0.25:Math.sin(Math.PI*t)*(0.55+0.3*rn());          // más alto al centro
+      const r=H2*rr*(0.7+0.6*rn())*(flat?1:0.8+hump*0.5);
+      const y=Math.min(base-r*0.35,base-H2*hump*0.62*rn()-r*0.2);
+      const gr=g.createRadialGradient(x-r*0.25,y-r*0.35,r*0.1,x,y,r);       // brillo arriba-izquierda
+      gr.addColorStop(0,'rgba(255,255,255,'+al+')'); gr.addColorStop(0.55,'rgba(238,242,250,'+al*0.8+')'); gr.addColorStop(1,'rgba(215,222,236,0)');
+      g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,2*Math.PI); g.fill();
+    }
   }
-  const t=new THREE.CanvasTexture(c); return t;
+  // base gris (sombra propia) y bordes deshilachados
+  g.globalCompositeOperation='source-atop';
+  const sh=g.createLinearGradient(0,H2*0.25,0,base+H2*0.05);
+  sh.addColorStop(0,'rgba(0,0,0,0)'); sh.addColorStop(0.65,'rgba(120,130,150,0.18)'); sh.addColorStop(1,'rgba(80,90,110,0.55)');
+  g.fillStyle=sh; g.fillRect(0,0,W2,H2);
+  g.globalCompositeOperation='destination-out';
+  for(let k=0;k<900;k++){g.fillStyle='rgba(0,0,0,'+(0.05+0.12*rn())+')';g.fillRect(rn()*W2,rn()*H2,1+rn()*2,1+rn()*2);}
+  g.globalCompositeOperation='source-over';
+  return new THREE.CanvasTexture(c);
 }
-const CLOUD_TEX={puff:makeCloudTex('puff'),cirrus:makeCloudTex('cirrus')};
+const CLOUD_TEX={puff:[1,2,3,4].map(k=>makeCloudTex('puff',k)),stratus:[5,6,7].map(k=>makeCloudTex('stratus',k)),cirrus:[8,9,10].map(k=>makeCloudTex('cirrus',k))};
 const cloudMats=[];
 const CLOUD_DAY=new THREE.Color(0xffffff), CLOUD_NIGHT=new THREE.Color(0x4a5368), CLOUD_DUSK=new THREE.Color(0xf0b8a8);
 let cloudLight=1, cloudDusk=0;
@@ -315,22 +333,29 @@ function tintClouds(){ const c=CLOUD_NIGHT.clone().lerp(CLOUD_DUSK,cloudDusk*0.6
 
 // ---- telescopios en miniatura (cúpula doble tipo 3.6 m, edificio tipo NTT y una cúpula chica) ----
 function makeScopes(){
-  const g=new THREE.Group(), wh=new THREE.MeshLambertMaterial({color:0xeef1f5}), gr=new THREE.MeshLambertMaterial({color:0xaab3c0}), dk=new THREE.MeshLambertMaterial({color:0x6b7480});
-  const dome=(r,h,x,z)=>{
-    const b=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,16),wh); b.position.set(x,h/2,z); g.add(b);
-    const d=new THREE.Mesh(new THREE.SphereGeometry(r*1.02,16,8,0,Math.PI*2,0,Math.PI/2),wh); d.position.set(x,h,z); g.add(d);
-    const sl=new THREE.Mesh(new THREE.BoxGeometry(r*0.35,r*0.12,r*2.06),dk); sl.position.set(x,h+r*0.55,z); sl.rotation.x=0.5; g.add(sl);   // ranura
-  };
-  // 1) dos cúpulas unidas por una pasarela (estilo 3.6 m)
-  dome(0.11,0.24,-0.16,-0.5); dome(0.08,0.2,0.04,-0.5);
-  const br=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.025,0.03),gr); br.position.set(-0.06,0.17,-0.5); g.add(br);
-  // 2) edificio rectangular escalonado (estilo NTT) con anexo blanco
-  const n1=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.16,0.18),gr); n1.position.set(0.08,0.08,0.35); g.add(n1);
-  const n2=new THREE.Mesh(new THREE.BoxGeometry(0.15,0.08,0.13),gr); n2.position.set(0.08,0.2,0.35); g.add(n2);
-  const n3=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.09,0.12),wh); n3.position.set(0.24,0.045,0.38); g.add(n3);
-  // 3) cúpula chica
-  dome(0.07,0.15,-0.28,0.1);
-  g.scale.setScalar(1.6);
+  // telescopio redondo con cúpula, telescopio cuadrado y hotel cuadrado, en miniatura
+  const g=new THREE.Group();
+  const wh=new THREE.MeshLambertMaterial({color:0xeef1f5}), gr=new THREE.MeshLambertMaterial({color:0xa9b2bf}),
+        dk=new THREE.MeshLambertMaterial({color:0x5d6672}), st=new THREE.MeshLambertMaterial({color:0x6e625a}),
+        win=new THREE.MeshBasicMaterial({color:0xffd98a});
+  const box=(w,h,d,m,x,y,z)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);g.add(b);return b;};
+  // 1) telescopio redondo con cúpula
+  const r=0.11, hb=0.22, x1=-0.3, z1=-0.35;
+  const cyl=new THREE.Mesh(new THREE.CylinderGeometry(r,r,hb,20),wh); cyl.position.set(x1,hb/2,z1); g.add(cyl);
+  const dm=new THREE.Mesh(new THREE.SphereGeometry(r*1.03,20,10,0,Math.PI*2,0,Math.PI/2),wh); dm.position.set(x1,hb,z1); g.add(dm);
+  const ring=new THREE.Mesh(new THREE.CylinderGeometry(r*1.08,r*1.08,0.015,20),gr); ring.position.set(x1,hb,z1); g.add(ring);
+  const sl=box(r*0.4,r*0.15,r*2.1,dk,x1,hb+r*0.55,z1); sl.rotation.x=0.55;          // ranura de la cúpula
+  // 2) telescopio cuadrado (edificio escalonado gris)
+  const x2=0.0, z2=0.05;
+  box(0.2,0.17,0.2,gr,x2,0.085,z2); box(0.16,0.07,0.16,gr,x2,0.205,z2); box(0.06,0.04,0.2,dk,x2,0.26,z2);
+  box(0.12,0.08,0.1,wh,x2+0.15,0.04,z2+0.05);                                         // anexo blanco
+  // 3) hotel cuadrado: dos pisos blancos, techo plano con alero, chimenea de piedra y ventanas
+  const x3=0.32, z3=0.45;
+  box(0.26,0.16,0.16,wh,x3,0.08,z3);
+  box(0.3,0.015,0.2,wh,x3,0.167,z3);                                                  // techo con alero
+  box(0.05,0.22,0.05,st,x3-0.1,0.11,z3+0.06);                                         // chimenea de piedra
+  for(const [wx,wy] of [[-0.02,0.05],[0.07,0.05],[-0.02,0.12],[0.07,0.12]]) box(0.06,0.035,0.005,win,x3+wx,wy,z3+0.082);
+  g.scale.setScalar(1.8);
   return g;
 }
 
@@ -434,26 +459,29 @@ function build(){
   // (capa marina, ~1–2 km) quedan bajo la cumbre como un mar de nubes; medias y altas encima
   cloudMats.length=0;
   const mats={};
-  const cmat=(kind,b)=>{const key=kind+b; if(!mats[key]){mats[key]=new THREE.SpriteMaterial({map:CLOUD_TEX[kind],transparent:true,depthWrite:false,opacity:[0.22,0.34,0.48,0.62,0.78][b]});cloudMats.push(mats[key]);} return mats[key];};
+  const cmat=(kind,vi,b)=>{const key=kind+vi+'_'+b; if(!mats[key]){mats[key]=new THREE.SpriteMaterial({map:CLOUD_TEX[kind][vi],transparent:true,depthWrite:false,opacity:[0.3,0.45,0.6,0.75,0.9][b]});cloudMats.push(mats[key]);} return mats[key];};
   let sd=7; const rn=()=>((sd=(sd*16807)%2147483647)/2147483647);
-  const CL=[ // [variable, tipo, y mín, y máx, z mín, z máx, ancho, alto, paso]
-    ['cloud_cover_low','puff',0.5,2.6,-10,-0.6,3,1.2,1],
-    ['cloud_cover_mid','puff',8.3,9.6,-7.5,-2.5,1.9,1.1,2],
-    ['cloud_cover_high','cirrus',11.4,12.6,-8,-2,3.2,0.7,2]];
-  for(const [k,kind,y0,y1,z0,z1,sw,sh,stp] of CL){
+  // alturas relativas al cerro: valle = mínima del período, cumbre = máxima
+  const tmin=Math.min(...h.temperature_2m), tmax=Math.max(...h.temperature_2m);
+  const yV=Math.max(0.4,(tmin+TBASE)*TS), yS=(tmax+TBASE)*TS;
+  const CL=[ // [variable, tipo, y mín, y máx, z mín, z máx, ancho, alto, paso, máx. trozos]
+    ['cloud_cover_low','stratus',yV-0.7,yV+0.3,-10,-0.6,3.2,1.1,1,6],
+    ['cloud_cover_mid','puff',yS+1.0,yS+2.0,-7.8,-2.2,2.2,1.6,2,4],
+    ['cloud_cover_high','cirrus',yS+2.9,yS+3.8,-8,-2,3.4,1.0,2,3]];
+  for(const [k,kind,y0,y1,z0,z1,sw,sh,stp,nmax] of CL){
     for(let i=0;i<N;i+=stp){
       const v=h[k][i]; if(v==null||v<8)continue;
-      const n=1+Math.round(v/100*(k==='cloud_cover_low'?7:3)), b=Math.min(4,Math.floor(v/21));
+      const n=1+Math.round(v/100*(nmax-1)), b=Math.min(4,Math.floor(v/21));
       for(let q=0;q<n;q++){
-        const sc=0.7+rn()*0.6, m=new THREE.Sprite(cmat(kind,b));
-        m.scale.set(sw*sc*(0.6+v/150),sh*sc,1);
+        const sc=0.7+rn()*0.6, m=new THREE.Sprite(cmat(kind,Math.floor(rn()*CLOUD_TEX[kind].length),b));
+        m.scale.set(sw*sc*(0.6+v/150),sh*sc*(0.75+v/400),1);
         put(m,xOf(i)+(rn()-0.5)*DX*stp*1.4,y0+rn()*(y1-y0),z0+rn()*(z1-z0));
       }
     }
   }
-  put(label('Nubes altas',0.45,'#c9d3e6'),X0-2,12,(ZT0+ZT1)/2);
-  put(label('Nubes medias',0.45,'#c9d3e6'),X0-2,9,(ZT0+ZT1)/2);
-  put(label('Nubes bajas',0.45,'#c9d3e6'),X0-2,1.4,-8.5);
+  put(label('Nubes altas',0.45,'#c9d3e6'),X0-2,yS+3.3,(ZT0+ZT1)/2);
+  put(label('Nubes medias',0.45,'#c9d3e6'),X0-2,yS+1.5,(ZT0+ZT1)/2);
+  put(label('Nubes bajas',0.45,'#c9d3e6'),X0-2,yV-0.2,-8.5);
   tintClouds();
 
   // tres telescopios diminutos en la cumbre de cada cerro (máxima de cada día): es el mismo cerro, día tras día
@@ -562,7 +590,7 @@ function setHour(i,move){
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
-  cursorLbl.position.set(0,narrow()?17.5:14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
+  cursorLbl.position.set(0,narrow()?16:14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
   if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
