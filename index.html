@@ -541,7 +541,6 @@ function build(){
   // lluvia
   const pg=new THREE.BoxGeometry(DX*0.8,1,0.9), pm=new THREE.MeshLambertMaterial({color:0x3b6cff});
   for(let i=0;i<N;i++){const p=h.precipitation[i]; if(p>0){const hh=Math.max(0.08,p*2),m=new THREE.Mesh(pg,pm);m.scale.y=hh;put(m,xOf(i),hh/2,ZP);}}
-  put(label('Lluvia',0.5,'#8fa8ff'),X0-1.6,0.4,ZP);
 
   // viento: escala, ráfagas, velocidad y flechas
   for(const v of [10,20,30,40,50]){
@@ -589,7 +588,30 @@ function build(){
       const x=toX(e.ms); if(x<xa||x>xb)continue;
       put(label((e.rise?'☾↑ ':'☾↓ ')+hhmm(e.ms),0.52,e.rise?'#ffffff':'#c8d4ee'),x,0.4,4.9);
     }
-    put(label('Luna',0.45,'#dfe8ff'),X0-1.4,0.3,5.35);
+  }
+
+  // nombre de cada capa, del color de la capa, al inicio de cada día (siempre por delante de todo)
+  {
+    const BG='rgba(6,16,30,0.8)', sz=narrow()?0.8:0.7;
+    // [nombre, color, z, desfase en x] — las capas de viento están juntas, así que se escalonan a lo largo del día
+    const capas=[
+      ['Temperatura','#ffb37a',ZT1+0.2,0],
+      ['Horas de sol','#e8e05a',-0.7,4],
+      ['Lluvia','#8fa8ff',ZP,8],
+      ['Ráfagas','#b4c0dc',ZG,0],
+      ['Dirección del viento','#7ef0a8',ZA,4],
+      ['Viento','#28c8ff',ZS,8],
+      ['Luna','#dfe8ff',5.35,0]
+    ];
+    dayNames=new THREE.Group(); world.add(dayNames);
+    for(let i=0;i<N;i++){
+      if(i&&h.time[i].slice(11,13)!=='00')continue;
+      for(const [t,c,z,dx] of capas){
+        if(i+dx/DX>=N)continue;
+        const s=label(t,sz,c,BG); s.center.set(0,0.5); s.material.depthTest=false; s.renderOrder=10;
+        s.position.set(xOf(i)-DX/2+0.15+dx,0.45,z); dayNames.add(s);
+      }
+    }
   }
 
   // cursor de la hora elegida
@@ -796,7 +818,7 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
-let windP=[], windGeo=null;
+let windP=[], windGeo=null, dayNames=null;
 const WIND_L=1.6, WIND_S=0.35;   // largo del recorrido y de cada estela
 function animWind(now){
   if(!windGeo)return;
