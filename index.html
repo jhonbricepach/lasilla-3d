@@ -600,6 +600,12 @@ function build(){
   wl.frustumCulled=false; world.add(wl);
   put(label('N ↑',0.55,'#ffffff'),X0+W+1.6,0.3,-7.5);
 
+  // puntos cardinales para la vista desde arriba (arriba de la pantalla = norte, derecha = este)
+  compass=new THREE.Group(); compass.visible=view==='arriba'; world.add(compass);
+  for(const [t,x,z] of [['▲ Norte',0,-12],['▼ Sur',0,9.5],['Este ▶',X0+W-2,-9.5],['◀ Oeste',X0+2,-9.5]]){
+    const s=label(t,1.3,'#ffffff','rgba(200,30,40,0.85)'); s.material.depthTest=false; s.renderOrder=11; s.position.set(x,0.5,z); compass.add(s);
+  }
+
   // luna: franja clara al frente mientras la luna está sobre el horizonte, con hora de salida y puesta
   {
     const h0=msOfT(h.time[0]), toX=ms=>X0+(ms-h0)/3600000*DX, xa=X0-DX/2, xb=X0+W+DX/2;
@@ -766,6 +772,7 @@ function setView(v){
   if(v==='dia'){ if(prev!=='dia'){dayRot=true;dayT0=performance.now();dayA0=0;dayKey='';} setDay(cur); applyClip(true); }
   else if(prev==='dia') applyClip(false);
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  if(compass)compass.visible=v==='arriba';
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
   const dist=Math.max((fitW/2)/hf, 9/vf);
@@ -837,7 +844,7 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
-let windP=[], windGeo=null, layerTags=[];
+let windP=[], windGeo=null, layerTags=[], compass=null;
 const WIND_L=1.6, WIND_S=0.35;   // largo del recorrido y de cada estela
 function animWind(now){
   if(!windGeo)return;
