@@ -118,6 +118,28 @@ const LAT=-29.254, LON=-70.740, ELEV=2294;
 const API='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&elevation='+ELEV+
   '&hourly=temperature_2m,precipitation,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day'+
   '&wind_speed_unit=kmh&timezone=America%2FSantiago&forecast_days=5';
+// promedio de varios modelos (como hace meteoblue): ECMWF + GFS + CMA fue el que más se pareció
+// al meteograma de meteoblue para La Silla (máx./mín. ±1 °C, viento y ráfagas ±3 km/h)
+const MODELS=['ecmwf_ifs025','gfs_seamless','cma_grapes_global'];
+const HV=['temperature_2m','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','wind_speed_10m','wind_gusts_10m','wind_direction_10m','is_day'];
+function blend(j){
+  const h=j.hourly, out={time:h.time};
+  for(const v of HV){
+    out[v]=h.time.map((_,i)=>{
+      const xs=MODELS.map(m=>h[v+'_'+m]).filter(a=>a).map(a=>a[i]).filter(x=>x!=null);
+      if(!xs.length)return null;
+      if(v==='is_day')return xs[0];
+      if(v==='wind_direction_10m'){   // promedio vectorial de la dirección
+        let sx=0,sy=0; xs.forEach(d=>{sx+=Math.sin(d*Math.PI/180);sy+=Math.cos(d*Math.PI/180);});
+        return (Math.atan2(sx,sy)*180/Math.PI+360)%360;
+      }
+      return xs.reduce((a,b)=>a+b,0)/xs.length;
+    });
+  }
+  // si algún dato quedó vacío, se rellena con la hora vecina
+  for(const v of HV) for(let i=0;i<out[v].length;i++) if(out[v][i]==null) out[v][i]=i?out[v][i-1]:(out[v].find(x=>x!=null)??0);
+  j.hourly=out; return j;
+}
 const DIAS=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
 const DIAS_L=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const RUMBO=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSO','SO','OSO','O','ONO','NO','NNO'];
@@ -674,13 +696,15 @@ addEventListener('resize',resize);
 
 async function load(first){
   try{
-    const r=await fetch(API); if(!r.ok)throw new Error('HTTP '+r.status);
+    let r=await fetch(API+'&models='+MODELS.join(',')), multi=true;
+    if(!r.ok){r=await fetch(API);multi=false;}                 // respaldo: modelo único de Open-Meteo
+    if(!r.ok)throw new Error('HTTP '+r.status);
     const keep=data?data.hourly.time[cur]:null;
-    data=await r.json(); build(); buildHours();
+    data=await r.json(); if(multi)blend(data); build(); buildHours();
     let i=keep?data.hourly.time.indexOf(keep):-1; if(i<0)i=nowIndex();
     resize(); setHour(i,false); setView(view);
     const n=new Date();
-    $('upd').textContent='2294 m · actualizado '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+' · modelo Open-Meteo';
+    $('upd').textContent='2294 m · actualizado '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+(multi?' · promedio ECMWF+GFS+CMA':' · modelo Open-Meteo');
     msg.hidden=true;
   }catch(e){
     if(first||!data){msg.hidden=false;msg.textContent='No se pudo obtener el pronóstico ('+e.message+'). Reintentando en 1 minuto…';setTimeout(()=>load(true),60000);}
