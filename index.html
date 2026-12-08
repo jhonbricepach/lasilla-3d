@@ -1016,7 +1016,7 @@ function setHour(i,move){
   if(cursorLbl){cursor.remove(cursorLbl);cursorLbl.material.map.dispose();cursorLbl.material.dispose();}
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
-  cursorLbl.position.set(0,narrow()?16:14.2,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
+  cursorLbl.position.set(0,narrow()?8.5:7.5,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
   if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'&&view!=='dia'){ctl.target.x+=dxs;cam.position.x+=dxs;}
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
