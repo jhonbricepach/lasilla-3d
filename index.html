@@ -840,33 +840,33 @@ function build(){
   for(const km of [4,6,9,12]) put(label(km+' km',0.4,'#c9d3e6'),X0-1.6,yAlt(km),(ZT0+ZT1)/2);
   put(label('Nubes bajas',0.42,'#c9d3e6'),X0-2,yS*0.5,-8.5);
 
-  // lluvia: UNA sola nube por día (no una por hora), centrada justo encima de los edificios
-  // de ese día (misma hora/posición que usa la maqueta), con una etiqueta que marca la hora
-  // exacta en que empieza y en que termina de llover ese día
+  // lluvia: una nube por cada chubasco (no una por hora ni una sola para todo el día),
+  // ubicada justo en las horas en que realmente llueve, con su propia etiqueta de hora
   rainP=[];
   for(const k in byDay){
     const ii=byDay[k]; if(ii.length<6)continue;
     const rainy=ii.filter(i=>h.precipitation[i]>=0.05); if(!rainy.length)continue;
-    let mx=ii[0]; for(const i of ii) if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;   // misma hora que usa el edificio del día
-    const x0=xOf(mx), zc=(ZT0+ZT1)/2;
-    const pmax=Math.max(...rainy.map(i=>h.precipitation[i])), ptotal=rainy.reduce((s,i)=>s+h.precipitation[i],0);
-    const yTop=yAlt(3.3), yBot=Math.max(0.25,(h.temperature_2m[mx]+TBASE)*TS);
-    const b=Math.min(4,2+Math.floor(pmax*2));
-    for(let q=0;q<3;q++){                                   // nubarrón, siempre centrado en los edificios
-      const m=new THREE.Sprite(rmat(Math.floor(rn()*CLOUD_TEX.puff.length),b));
-      m.scale.set(2.8+pmax*0.8,1.8+pmax*0.3,1);
-      put(m,x0+(rn()-0.5)*DX*0.6,yTop+0.55+rn()*0.4,zc+(rn()-0.5)*2.2);
-    }
-    const n=Math.min(40,10+Math.round(ptotal*18));          // más gotas si llueve más fuerte o más tiempo
-    for(let q=0;q<n;q++) rainP.push({x:x0+(rn()-0.5)*DX*0.9,z:zc+(rn()-0.5)*2.6,y0:yTop,y1:yBot,ph:rn(),v:0.55+rn()*0.4});
+    const zc=(ZT0+ZT1)/2;
     // puede haber más de un chubasco el mismo día con horas secas entre medio: se agrupan en
-    // bloques consecutivos para no decir "de 7 a 21 h" cuando en realidad no llovió todo ese rato
+    // bloques consecutivos y cada uno se dibuja en su propio tramo de horas
     const segs=[]; let seg=[rainy[0]];
     for(let q=1;q<rainy.length;q++){ if(rainy[q]===rainy[q-1]+1) seg.push(rainy[q]); else {segs.push(seg); seg=[rainy[q]];} }
     segs.push(seg);
-    const horas=segs.map(s=>{const a=h.time[s[0]].slice(11,16),b=h.time[s[s.length-1]].slice(11,16);return a===b?a:a+' a '+b;}).join(' y ');
-    {
-      const lb=label('🌧 '+horas+' h',0.8,'#eaf2ff','rgba(10,20,44,0.92)');
+    for(const s of segs){
+      const xA=xOf(s[0]), xB=xOf(s[s.length-1]), x0=(xA+xB)/2, spread=Math.max(DX,xB-xA+DX);
+      const midI=s[Math.floor(s.length/2)];
+      const pmax=Math.max(...s.map(i=>h.precipitation[i])), ptotal=s.reduce((sum,i)=>sum+h.precipitation[i],0);
+      const yTop=yAlt(3.3), yBot=Math.max(0.25,(h.temperature_2m[midI]+TBASE)*TS);
+      const b=Math.min(4,2+Math.floor(pmax*2));
+      for(let q=0;q<3;q++){                                 // nubarrón, repartido a lo largo de las horas que llueve
+        const m=new THREE.Sprite(rmat(Math.floor(rn()*CLOUD_TEX.puff.length),b));
+        m.scale.set(2.8+pmax*0.8,1.8+pmax*0.3,1);
+        put(m,x0+(rn()-0.5)*spread*0.6,yTop+0.55+rn()*0.4,zc+(rn()-0.5)*2.2);
+      }
+      const n=Math.min(40,10+Math.round(ptotal*18));        // más gotas si llueve más fuerte o más tiempo
+      for(let q=0;q<n;q++) rainP.push({x:x0+(rn()-0.5)*spread*0.9,z:zc+(rn()-0.5)*2.6,y0:yTop,y1:yBot,ph:rn(),v:0.55+rn()*0.4});
+      const h0=h.time[s[0]].slice(11,16), h1=h.time[s[s.length-1]].slice(11,16);
+      const lb=label('🌧 '+(h0===h1?h0:h0+' a '+h1)+' h',0.8,'#eaf2ff','rgba(10,20,44,0.92)');
       lb.material.depthTest=false; lb.renderOrder=20;   // siempre por encima de la nube, para que la hora se lea bien
       put(lb,x0,yTop+1.95,zc);
     }
