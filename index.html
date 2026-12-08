@@ -118,7 +118,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
     <span><i style="background:#7f8fb0"></i>Ráfaga</span>
     <span><i style="background:#e8e05a;opacity:.6"></i>Día</span>
     <span><i style="background:#dfe8ff"></i>Luna</span>
-    <span>Flechas: <i style="background:#4ade80"></i>&lt;10 <i style="background:#3b82f6"></i>10–15 <i style="background:#ef4444"></i>&gt;15 m/s</span>
+    <span>Viento: <i style="background:#4ade80"></i>&lt;10 <i style="background:#3b82f6"></i>10–15 <i style="background:#ef4444"></i>&gt;15 m/s</span>
   </div>
 </div>
 <div id="bot">
@@ -858,7 +858,11 @@ function build(){
     const n=Math.min(40,10+Math.round(ptotal*18));          // más gotas si llueve más fuerte o más tiempo
     for(let q=0;q<n;q++) rainP.push({x:x0+(rn()-0.5)*DX*0.9,z:zc+(rn()-0.5)*2.6,y0:yTop,y1:yBot,ph:rn(),v:0.55+rn()*0.4});
     const h0=h.time[rainy[0]].slice(11,16), h1=h.time[rainy[rainy.length-1]].slice(11,16);
-    put(label('Lluvia '+h0+'–'+h1+' h',0.55,'#bcd4ff','rgba(12,24,48,0.82)'),x0,yTop+1.35,zc);
+    {
+      const lb=label('🌧 '+h0+' a '+h1+' h',0.8,'#eaf2ff','rgba(10,20,44,0.92)');
+      lb.material.depthTest=false; lb.renderOrder=20;   // siempre por encima de la nube, para que la hora se lea bien
+      put(lb,x0,yTop+1.95,zc);
+    }
   }
   rainGeo=null;
   if(rainP.length){
@@ -894,14 +898,9 @@ function build(){
   wall(h.wind_gusts_10m,ZG,0x7f8fb0,0.3);
   wall(h.wind_speed_10m,ZS,0x28c8ff,0.62);
   windP=[];
-  const cone=new THREE.ConeGeometry(0.2,0.75,12), up=new THREE.Vector3(0,1,0);
-  // verde: baja (<10 m/s) · azul: media (10–15 m/s) · rojo: sobre 15 m/s
-  const am={g:new THREE.MeshLambertMaterial({color:0x4ade80}),b:new THREE.MeshLambertMaterial({color:0x3b82f6}),r:new THREE.MeshLambertMaterial({color:0xef4444})};
+  // sin conos: la dirección del viento ya se ve en el rumbo de las estelas que corren por el cerro
   for(let i=0;i<N;i+=3){
     const th=(h.wind_direction_10m[i]+180)*Math.PI/180, ms=h.wind_speed_10m[i]/3.6;
-    const m=new THREE.Mesh(cone,ms>WIND_HI?am.r:ms>=WIND_MID?am.b:am.g);
-    m.quaternion.setFromUnitVectors(up,new THREE.Vector3(Math.sin(th),0,-Math.cos(th)));
-    put(m,xOf(i),Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+0.8,ZA);
     // estelas que corren en la dirección del viento, más rápidas cuanto más sopla,
     const dx=Math.sin(th), dz=-Math.cos(th), col=ms>WIND_HI?[1,0.3,0.3]:ms>=WIND_MID?[0.35,0.6,1]:[0.35,0.95,0.55];
     // ...sobre el cerro, a la altura de los telescopios (lomo de la cinta de temperatura)
@@ -947,10 +946,13 @@ function build(){
   const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
   cursor.add(cl); world.add(cursor);
   // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color,
-  // UNA VEZ POR DÍA (así se ve sea cual sea el día que se esté mirando en el modo Día)
+  // UNA VEZ POR DÍA. Solo se muestran en el modo Día (si no, al ver varios días a la vez
+  // en 3D/Frente se repetía el mismo nombre en cada cerro y quedaba desordenado); dentro
+  // del modo Día, el recorte de día (clipL/clipR) ya deja ver solo el del día elegido.
+  layerNames=new THREE.Group(); layerNames.visible=(view==='dia'); world.add(layerNames);
   {
     const sz=0.6;
-    const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff'); s.center.set(0.5,0.5); put(s,x,y,z);};
+    const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff'); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
     const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
     for(const k in byDay){
       const ii=byDay[k]; if(ii.length<6)continue;
@@ -960,8 +962,6 @@ function build(){
       put2('Ráfagas',xOf(gI),h.wind_gusts_10m[gI]*WS*0.5,ZG);
       const sI=peak(ii,h.wind_speed_10m);
       put2('Viento',xOf(sI),h.wind_speed_10m[sI]*WS*0.5,ZS);
-      const aIdx=(()=>{let m=ii[0];for(const i of ii)if(Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])>Math.max(h.wind_gusts_10m[m],h.wind_speed_10m[m]))m=i;return m;})();
-      put2('Dirección del viento',xOf(aIdx),Math.max(h.wind_gusts_10m[aIdx],h.wind_speed_10m[aIdx])*WS*0.5+1.4,ZA);
       const dI=ii.find(i=>h.is_day[i]);
       if(dI!=null) put2('Horas de sol',xOf(dI),0.5,-1);
       const mI=ii.find(i=>moonAlt(msOfT(h.time[i]))>MOON_H0);
@@ -1098,6 +1098,7 @@ function setView(v){
   else if(prev==='dia') applyClip(false);
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(compass)compass.visible=v==='arriba';
+  if(layerNames)layerNames.visible=v==='dia';
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
   const dist=Math.max((fitW/2)/hf, 9/vf);
@@ -1173,7 +1174,7 @@ $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
 
-let windP=[], windGeo=null, layerTags=[], compass=null;
+let windP=[], windGeo=null, layerTags=[], compass=null, layerNames=null;
 let rainP=[], rainGeo=null;
 const RAIN_LEN=0.65;
 function animRain(now){
@@ -1254,6 +1255,7 @@ function tourStart(){
   $('tour').hidden=false; $('tourBtn').style.display='none';
   $('bot').style.display='none'; $('leg').style.display='none';
   if(compass)compass.visible=false;
+  if(layerNames)layerNames.visible=false;
   if(cursor)cursor.visible=false;
   scene.fog=new THREE.Fog(skyCol.getHex(),60,170);
   tourStep(0);
