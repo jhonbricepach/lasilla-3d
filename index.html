@@ -713,11 +713,13 @@ function tcol(t){
   for(let k=1;k<st.length;k++){ if(t<=st[k][0]){const f=(t-st[k-1][0])/(st[k][0]-st[k-1][0]);return new THREE.Color(st[k-1][1]).lerp(new THREE.Color(st[k][1]),f);} }
   return new THREE.Color(st[st.length-1][1]);
 }
-function label(txt,size,color,bg){
+function label(txt,size,color,bg,outline){
   const c=document.createElement('canvas'),g=c.getContext('2d'),f=48,fnt='600 '+f+'px system-ui,sans-serif',pad=bg?22:8;
   g.font=fnt; c.width=Math.ceil(g.measureText(txt).width)+pad*2; c.height=f+(bg?28:16);
   if(bg){g.fillStyle=bg;const r=c.height/2;g.beginPath();g.moveTo(r,0);g.arcTo(c.width,0,c.width,c.height,r);g.arcTo(c.width,c.height,0,c.height,r);g.arcTo(0,c.height,0,0,r);g.arcTo(0,0,c.width,0,r);g.fill();}
-  g.font=fnt; g.fillStyle=color||'#e8eefc'; g.textBaseline='middle'; g.fillText(txt,pad,c.height/2+2);
+  g.font=fnt; g.textBaseline='middle';
+  if(outline){g.lineWidth=7; g.lineJoin='round'; g.strokeStyle='rgba(0,0,0,0.85)'; g.strokeText(txt,pad,c.height/2+2);}   // contorno oscuro: se lee sobre cualquier color de fondo
+  g.fillStyle=color||'#e8eefc'; g.fillText(txt,pad,c.height/2+2);
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
   s.scale.set(size*c.width/c.height,size,1); return s;
 }
@@ -948,8 +950,8 @@ function build(){
   // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color, una vez por día
   layerNames=new THREE.Group(); world.add(layerNames);
   {
-    const sz=0.6;
-    const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff'); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
+    const sz=1.05;   // bien grande, con contorno oscuro para que se lea sobre cualquier color de fondo
+    const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff',null,true); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
     const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
     for(const k in byDay){
       const ii=byDay[k]; if(ii.length<6)continue;
