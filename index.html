@@ -950,12 +950,12 @@ function build(){
   // UNA VEZ POR DÍA (así se ve sea cual sea el día que se esté mirando en el modo Día)
   {
     const sz=0.6;
-    const put2=(t,x,y,z)=>{const s=label(t,sz,'#ffffff'); s.center.set(0.5,0.5); put(s,x,y,z);};
+    const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff'); s.center.set(0.5,0.5); put(s,x,y,z);};
     const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
     for(const k in byDay){
       const ii=byDay[k]; if(ii.length<6)continue;
       const mxT=peak(ii,h.temperature_2m), tI=Math.max(ii[0],mxT-5);   // unas horas antes del pico: justo en el pico queda tapada por la maqueta
-      put2('Temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.35,(ZT0+ZT1)/2);
+      put2('Temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.35,(ZT0+ZT1)/2,'#ff9a6a');   // naranjo, como la cresta de la cinta
       const gI=peak(ii,h.wind_gusts_10m);
       put2('Ráfagas',xOf(gI),h.wind_gusts_10m[gI]*WS*0.5,ZG);
       const sI=peak(ii,h.wind_speed_10m);
