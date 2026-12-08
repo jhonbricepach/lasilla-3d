@@ -530,7 +530,7 @@ function makeLaSilla(){
   const TOP=0.032;
   // base de la maqueta: losa de hormigón + capa de gravilla; devuelve el grupo donde va el edificio
   // solo el edificio: sin base, sin arbustos y sin nombre (los parámetros extra se ignoran)
-  const diorama=(px)=>item(px,LS_PY0);
+  const diorama=(px,py=LS_PY0)=>item(px,py);   // alinea los 3 edificios en una sola línea O-E (py=LS_PY0 = centro)
 
   // --- 2) NTT 3,58 m (según las fotos): edificio de chapa acanalada que gira entero sobre un pilar
   //        redondo de hormigón con baranda de postes naranjos. Al frente, la torre alta de la ranura con
@@ -538,7 +538,7 @@ function makeLaSilla(){
   //        con tirantes diagonales; balcón semicircular con escalera al frente, escalera exterior atrás
   //        a la derecha, barandas en la azotea y, al lado, el edificio blanco de control con barandas azules.
   {
-    const gd=diorama(LS_PX0,0.46,0.4,'NTT',0.38,[[-0.2,0.17,0.016],[0.21,0.17,0.014],[-0.2,-0.17,0.018],[0.2,-0.17,0.016],[-0.21,0.0,0.014]]);   // al centro de la cumbre
+    const gd=diorama(LS_PX0,LS_PY0);   // NTT al centro de la línea (Oeste-Centro-Este)
     const g=new THREE.Group(); g.position.set(-0.04,0,-0.05); gd.add(g);
     // chapa acanalada: franjas verticales claras/oscuras y, si se pide, juntas horizontales
     const metal=(cols,rows,base)=>{
@@ -628,7 +628,7 @@ function makeLaSilla(){
   // --- CÚPULA 3,6 m (como la maqueta): dos torres cilíndricas de chapa acanalada con cúpula,
   //     pasarela con baranda arriba de cada una y un puente entre ambas
   {
-    const g=diorama(1594,0.42,0.3,'Cúpula 3.6 m',0.36,[[-0.17,0.11,0.018],[-0.02,0.12,0.016],[0.17,0.1,0.018],[0.18,-0.1,0.015],[-0.18,-0.1,0.016],[0.03,0.0,0.014]]);
+    const g=diorama(LS_PX0,LS_PY0+300);   // cúpula 3,6 m al Este, en línea con el NTT y el hotel
     const CH=metalT(70,3,'#e6e9ee'), CHd=new THREE.MeshLambertMaterial({color:0xf0f2f5});
     const torre=(x,r,h)=>{
       const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h+SK,40,1,true),CH); c.position.set(x,(h-SK)/2,0); g.add(c);
@@ -656,7 +656,7 @@ function makeLaSilla(){
   // --- HOTEL (como la maqueta): casa de dos pisos blanca, techo plano con alero, ventanales iluminados,
   //     gran chimenea de piedra con sombrerete, balcón con baranda y muro de piedra en la base
   {
-    const g=diorama(946,0.4,0.3,'Hotel',0.34,[[-0.17,0.11,0.02],[0.16,0.11,0.018],[0.17,-0.1,0.016],[-0.17,-0.11,0.016],[0.02,0.125,0.012]]);
+    const g=diorama(LS_PX0,LS_PY0-300);   // hotel al Oeste, en línea con el NTT y la cúpula
     const MUR=L(0xe9e8e4), MAR=L(0x2b2d30);
     const vent=facade(4,1,{lit:100,glass:'#2b2d30',gx:0.08,gh:0.72,gy:0.14,wall:'#e9e8e4'}),
           vent2=facade(3,1,{lit:60,glass:'#2b2d30',gx:0.1,gh:0.6,gy:0.2,wall:'#e9e8e4'});
