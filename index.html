@@ -532,6 +532,28 @@ function makeLaSilla(){
   // solo el edificio: sin base, sin arbustos y sin nombre (los parámetros extra se ignoran)
   const diorama=(px,py=LS_PY0)=>item(px,py);   // alinea los 3 edificios en una sola línea O-E (py=LS_PY0 = centro)
 
+  // --- cerro de tierra con camino: une los 3 edificios y da un piso propio distinto de la cinta de color ---
+  {
+    const dc=document.createElement('canvas'); dc.width=256; dc.height=256;
+    const dx=dc.getContext('2d');
+    dx.fillStyle='#8a6b4a'; dx.fillRect(0,0,256,256);
+    for(let k=0;k<1400;k++){
+      const v=70+Math.floor(rnd()*70);
+      dx.fillStyle=`rgba(${v+20},${v},${v-25},${0.2+rnd()*0.35})`;
+      const s=1+rnd()*3; dx.fillRect(rnd()*256,rnd()*256,s,s);
+    }
+    const dirtTex=new THREE.CanvasTexture(dc); dirtTex.wrapS=dirtTex.wrapT=THREE.RepeatWrapping; dirtTex.repeat.set(2,1); dirtTex.anisotropy=4;
+    const dirtMat=new THREE.MeshLambertMaterial({map:dirtTex});
+    const suelo=item(LS_PX0,LS_PY0);                    // al centro, igual que el NTT
+    const tierra=new THREE.Mesh(new THREE.CircleGeometry(1,28),dirtMat);
+    tierra.rotation.x=-Math.PI/2; tierra.scale.set(0.5,0.3,1); tierra.position.y=0.006; suelo.add(tierra);
+    const caminoMat=new THREE.MeshLambertMaterial({color:0xcdb48c});
+    const camino=new THREE.Mesh(new THREE.PlaneGeometry(0.75,0.06),caminoMat);
+    camino.rotation.x=-Math.PI/2; camino.position.y=0.009; suelo.add(camino);
+    const ramal=new THREE.Mesh(new THREE.PlaneGeometry(0.06,0.14),caminoMat);
+    ramal.rotation.x=-Math.PI/2; ramal.position.set(0,0.009,0.08); suelo.add(ramal);
+  }
+
   // --- 2) NTT 3,58 m (según las fotos): edificio de chapa acanalada que gira entero sobre un pilar
   //        redondo de hormigón con baranda de postes naranjos. Al frente, la torre alta de la ranura con
   //        dos compuertas y remate con marcos; detrás y a los lados, el cuerpo bajo ancho y el cuerpo alto
