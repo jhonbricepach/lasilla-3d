@@ -840,37 +840,39 @@ function build(){
   for(const km of [4,6,9,12]) put(label(km+' km',0.4,'#c9d3e6'),X0-1.6,yAlt(km),(ZT0+ZT1)/2);
   put(label('Nubes bajas',0.42,'#c9d3e6'),X0-2,yS*0.5,-8.5);
 
-  // lluvia: siempre cae justo encima de los tres edificios (misma hora/posición que usa la
-  // maqueta), tape débil o fuerte; lo único que cambia es el caudal de gotas: pocas si es un
-  // chubasco débil, muchas si llueve fuerte. La etiqueta sí lista las horas reales (puede haber
-  // más de un chubasco el mismo día con horas secas entre medio)
+  // lluvia: se ve exactamente en el rango de horas en que llueve (no siempre encima de los
+  // edificios); el caudal de gotas depende de la intensidad: pocas si es un chubasco débil,
+  // muchas si llueve fuerte
   rainP=[];
   for(const k in byDay){
     const ii=byDay[k]; if(ii.length<6)continue;
     const rainy=ii.filter(i=>h.precipitation[i]>=0.05); if(!rainy.length)continue;
-    let mx=ii[0]; for(const i of ii) if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;   // misma hora que usa el edificio del día
-    const x0=xOf(mx), zc=(ZT0+ZT1)/2;
-    const pmax=Math.max(...rainy.map(i=>h.precipitation[i]));
-    const yTop=yAlt(3.3), yBot=Math.max(0.25,(h.temperature_2m[mx]+TBASE)*TS);
-    const b=Math.min(4,1+Math.floor(pmax*2));
-    const BLD_W=1.5;   // ancho que cubre los tres edificios (hotel-NTT-cúpula)
-    for(let q=0;q<3;q++){                                   // nubarrón, siempre centrado en los edificios
-      const m=new THREE.Sprite(rmat(Math.floor(rn()*CLOUD_TEX.puff.length),b));
-      m.scale.set(2.8+pmax*0.8,1.8+pmax*0.3,1);
-      put(m,x0+(rn()-0.5)*BLD_W*0.6,yTop+0.55+rn()*0.4,zc+(rn()-0.5)*2.2);
-    }
-    // el caudal de gotas depende de la intensidad máxima del día: débil = pocas gotas, fuerte = muchas
-    const n=Math.min(42,6+Math.round(pmax*24));
-    for(let q=0;q<n;q++) rainP.push({x:x0+(rn()-0.5)*BLD_W*0.9,z:zc+(rn()-0.5)*2.6,y0:yTop,y1:yBot,ph:rn(),v:0.55+rn()*0.4});
+    const zc=(ZT0+ZT1)/2;
     // puede haber más de un chubasco el mismo día con horas secas entre medio: se agrupan en
-    // bloques consecutivos para que la etiqueta no diga "de 7 a 21 h" si en realidad no llovió todo ese rato
+    // bloques consecutivos y cada uno se dibuja en su propio tramo de horas
     const segs=[]; let seg=[rainy[0]];
     for(let q=1;q<rainy.length;q++){ if(rainy[q]===rainy[q-1]+1) seg.push(rainy[q]); else {segs.push(seg); seg=[rainy[q]];} }
     segs.push(seg);
-    const horas=segs.map(s=>{const a=h.time[s[0]].slice(11,16),b2=h.time[s[s.length-1]].slice(11,16);return a===b2?a:a+' a '+b2;}).join(' y ');
-    const lb=label('🌧 '+horas+' h',0.8,'#eaf2ff','rgba(10,20,44,0.92)');
-    lb.material.depthTest=false; lb.renderOrder=20;   // siempre por encima de la nube, para que la hora se lea bien
-    put(lb,x0,yTop+1.95,zc);
+    const BLD_W=1.5;   // ancho mínimo de la nube, aunque el chubasco dure solo una hora
+    for(const s of segs){
+      const xA=xOf(s[0]), xB=xOf(s[s.length-1]), x0=(xA+xB)/2, spread=Math.max(BLD_W,xB-xA+DX);
+      const midI=s[Math.floor(s.length/2)];
+      const pmax=Math.max(...s.map(i=>h.precipitation[i]));
+      const yTop=yAlt(3.3), yBot=Math.max(0.25,(h.temperature_2m[midI]+TBASE)*TS);
+      const b=Math.min(4,1+Math.floor(pmax*2));
+      for(let q=0;q<3;q++){                                 // nubarrón, repartido a lo largo de las horas que llueve
+        const m=new THREE.Sprite(rmat(Math.floor(rn()*CLOUD_TEX.puff.length),b));
+        m.scale.set(2.8+pmax*0.8,1.8+pmax*0.3,1);
+        put(m,x0+(rn()-0.5)*spread*0.6,yTop+0.55+rn()*0.4,zc+(rn()-0.5)*2.2);
+      }
+      // el caudal de gotas depende de la intensidad del chubasco: débil = pocas gotas, fuerte = muchas
+      const n=Math.min(42,6+Math.round(pmax*24));
+      for(let q=0;q<n;q++) rainP.push({x:x0+(rn()-0.5)*spread*0.9,z:zc+(rn()-0.5)*2.6,y0:yTop,y1:yBot,ph:rn(),v:0.55+rn()*0.4});
+      const h0=h.time[s[0]].slice(11,16), h1=h.time[s[s.length-1]].slice(11,16);
+      const lb=label('🌧 '+(h0===h1?h0:h0+' a '+h1)+' h',0.8,'#eaf2ff','rgba(10,20,44,0.92)');
+      lb.material.depthTest=false; lb.renderOrder=20;   // siempre por encima de la nube, para que la hora se lea bien
+      put(lb,x0,yTop+1.95,zc);
+    }
   }
   rainGeo=null;
   if(rainP.length){
