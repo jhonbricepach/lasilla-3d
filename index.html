@@ -950,13 +950,13 @@ function build(){
   // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color, una vez por día
   layerNames=new THREE.Group(); world.add(layerNames);
   {
-    const sz=1.05;   // bien grande, con contorno oscuro para que se lea sobre cualquier color de fondo
+    const sz=0.68;   // mas chico que el intento anterior, con contorno oscuro para que igual se lea bien
     const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff',null,true); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
     const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
     for(const k in byDay){
       const ii=byDay[k]; if(ii.length<6)continue;
       const mxT=peak(ii,h.temperature_2m), tI=Math.max(ii[0],mxT-5);   // unas horas antes del pico: justo en el pico queda tapada por la maqueta
-      put2('Temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.35,(ZT0+ZT1)/2,'#ff9a6a');   // naranjo, como la cresta de la cinta
+      put2('temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS-0.1,(ZT0+ZT1)/2,'#ff6a3a');   // minúscula, pegada a la línea de la cresta, como en la foto
       const gI=peak(ii,h.wind_gusts_10m);
       put2('Ráfagas',xOf(gI),h.wind_gusts_10m[gI]*WS*0.5,ZG);
       const sI=peak(ii,h.wind_speed_10m);
