@@ -945,11 +945,8 @@ function build(){
   cp.rotation.y=Math.PI/2; cp.position.set(0,6.75,-1); cursor.add(cp);
   const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
   cursor.add(cl); world.add(cursor);
-  // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color,
-  // UNA VEZ POR DÍA. Solo se muestran en el modo Día (si no, al ver varios días a la vez
-  // en 3D/Frente se repetía el mismo nombre en cada cerro y quedaba desordenado); dentro
-  // del modo Día, el recorte de día (clipL/clipR) ya deja ver solo el del día elegido.
-  layerNames=new THREE.Group(); layerNames.visible=(view==='dia'); world.add(layerNames);
+  // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color, una vez por día
+  layerNames=new THREE.Group(); world.add(layerNames);
   {
     const sz=0.6;
     const put2=(t,x,y,z,c)=>{const s=label(t,sz,c||'#ffffff'); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
@@ -1098,7 +1095,6 @@ function setView(v){
   else if(prev==='dia') applyClip(false);
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(compass)compass.visible=v==='arriba';
-  if(layerNames)layerNames.visible=v==='dia';
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
   const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
   const dist=Math.max((fitW/2)/hf, 9/vf);
@@ -1255,7 +1251,6 @@ function tourStart(){
   $('tour').hidden=false; $('tourBtn').style.display='none';
   $('bot').style.display='none'; $('leg').style.display='none';
   if(compass)compass.visible=false;
-  if(layerNames)layerNames.visible=false;
   if(cursor)cursor.visible=false;
   scene.fog=new THREE.Fog(skyCol.getHex(),60,170);
   tourStep(0);
