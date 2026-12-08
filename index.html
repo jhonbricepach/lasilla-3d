@@ -946,18 +946,23 @@ function build(){
   cp.rotation.y=Math.PI/2; cp.position.set(0,6.75,-1); cursor.add(cp);
   const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
   cursor.add(cl); world.add(cursor);
-  // nombre de cada capa, del color de la capa, pegado a la línea del cursor a la altura de la capa
+  // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color
+  // (ya no sigue al cursor: queda fijo en el punto donde esa capa es más alta, bien legible)
   {
-    const BG='rgba(6,16,30,0.82)', sz=0.6;
-    layerTags=[
-      ['Temperatura','#ffb37a',ZT1+0.2,i=>(h.temperature_2m[i]+TBASE)*TS+0.35],
-      ['Horas de sol','#e8e05a',-0.7,i=>1.4],
-      ['Lluvia','#8fa8ff',ZP,i=>Math.max(0.08,h.precipitation[i]*2)+2.6],
-      ['Ráfagas','#b4c0dc',ZG,i=>h.wind_gusts_10m[i]*WS+0.35],
-      ['Dirección del viento','#7ef0a8',ZA,i=>Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])*WS+2.3],
-      ['Viento','#28c8ff',ZS,i=>h.wind_speed_10m[i]*WS+0.35],
-      ['Luna','#dfe8ff',5.35,i=>0.35]
-    ].map(([t,c,z,yf])=>{const s=label(t,sz,c,BG); s.center.set(0,0.5); s.material.depthTest=false; s.renderOrder=10; s.position.set(0.3,0,z); cursor.add(s); return {s,yf};});
+    const sz=0.62, idxMax=arr=>{let m=0;for(let i=1;i<N;i++)if(arr[i]>arr[m])m=i;return m;};
+    const tIdx=Math.max(0,idxMax(h.temperature_2m)-5), gIdx=idxMax(h.wind_gusts_10m), sIdx=idxMax(h.wind_speed_10m);   // unas horas antes del pico: justo en el pico queda tapada por la maqueta
+    const aIdx=idxMax(h.wind_gusts_10m.map((g,i)=>Math.max(g,h.wind_speed_10m[i])));
+    let dIdx=h.is_day.findIndex((d,i)=>d&&i>N/2); if(dIdx<0)dIdx=h.is_day.indexOf(true); if(dIdx<0)dIdx=0;
+    let moonIdx=0; for(let i=0;i<N;i++){if(moonAlt(msOfT(h.time[i]))>MOON_H0){moonIdx=i;break;}}
+    let pIdx=-1,pMax=0.05; for(let i=0;i<N;i++) if(h.precipitation[i]>pMax){pMax=h.precipitation[i];pIdx=i;}
+    const put2=(t,x,y,z)=>{const s=label(t,sz,'#ffffff'); s.center.set(0.5,0.5); put(s,x,y,z);};
+    put2('Temperatura',xOf(tIdx),(h.temperature_2m[tIdx]+TBASE)*TS+0.35,(ZT0+ZT1)/2);   // encima de la cinta: a media altura queda tapada por el relieve
+    put2('Horas de sol',xOf(dIdx),0.5,-1);
+    put2('Ráfagas',xOf(gIdx),h.wind_gusts_10m[gIdx]*WS*0.5,ZG);
+    put2('Dirección del viento',xOf(aIdx),Math.max(h.wind_gusts_10m[aIdx],h.wind_speed_10m[aIdx])*WS*0.5+1.4,ZA);
+    put2('Viento',xOf(sIdx),h.wind_speed_10m[sIdx]*WS*0.5,ZS);
+    put2('Luna',xOf(moonIdx),0.3,5.35);
+    if(pIdx>=0) put2('Lluvia',xOf(pIdx),Math.max(0.08,h.precipitation[pIdx]*2)+0.3,ZP);   // encima de la barra: a media altura queda tapada por la caja
   }
 }
 
