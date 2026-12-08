@@ -650,7 +650,7 @@ function makeLaSilla(){
   // --- CÚPULA 3,6 m (como la maqueta): dos torres cilíndricas de chapa acanalada con cúpula,
   //     pasarela con baranda arriba de cada una y un puente entre ambas
   {
-    const g=diorama(LS_PX0,LS_PY0+130);   // cúpula 3,6 m al Este, en línea con el NTT y el hotel
+    const g=diorama(LS_PX0,LS_PY0+130); g.scale.setScalar(1.45);   // cúpula 3,6 m al Este, mas alta y completa
     const CH=metalT(70,3,'#e6e9ee'), CHd=new THREE.MeshLambertMaterial({color:0xf0f2f5});
     const torre=(x,r,h)=>{
       const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h+SK,40,1,true),CH); c.position.set(x,(h-SK)/2,0); g.add(c);
@@ -946,23 +946,27 @@ function build(){
   cp.rotation.y=Math.PI/2; cp.position.set(0,6.75,-1); cursor.add(cp);
   const cl=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,6.5),new THREE.Vector3(0,13.5,6.5)]),new THREE.LineBasicMaterial({color:0xffffff}));
   cursor.add(cl); world.add(cursor);
-  // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color
-  // (ya no sigue al cursor: queda fijo en el punto donde esa capa es más alta, bien legible)
+  // nombre de cada capa escrito en blanco, metido dentro de su propia tela de color,
+  // UNA VEZ POR DÍA (así se ve sea cual sea el día que se esté mirando en el modo Día)
   {
-    const sz=0.62, idxMax=arr=>{let m=0;for(let i=1;i<N;i++)if(arr[i]>arr[m])m=i;return m;};
-    const tIdx=Math.max(0,idxMax(h.temperature_2m)-5), gIdx=idxMax(h.wind_gusts_10m), sIdx=idxMax(h.wind_speed_10m);   // unas horas antes del pico: justo en el pico queda tapada por la maqueta
-    const aIdx=idxMax(h.wind_gusts_10m.map((g,i)=>Math.max(g,h.wind_speed_10m[i])));
-    let dIdx=h.is_day.findIndex((d,i)=>d&&i>N/2); if(dIdx<0)dIdx=h.is_day.indexOf(true); if(dIdx<0)dIdx=0;
-    let moonIdx=0; for(let i=0;i<N;i++){if(moonAlt(msOfT(h.time[i]))>MOON_H0){moonIdx=i;break;}}
-    let pIdx=-1,pMax=0.05; for(let i=0;i<N;i++) if(h.precipitation[i]>pMax){pMax=h.precipitation[i];pIdx=i;}
+    const sz=0.6;
     const put2=(t,x,y,z)=>{const s=label(t,sz,'#ffffff'); s.center.set(0.5,0.5); put(s,x,y,z);};
-    put2('Temperatura',xOf(tIdx),(h.temperature_2m[tIdx]+TBASE)*TS+0.35,(ZT0+ZT1)/2);   // encima de la cinta: a media altura queda tapada por el relieve
-    put2('Horas de sol',xOf(dIdx),0.5,-1);
-    put2('Ráfagas',xOf(gIdx),h.wind_gusts_10m[gIdx]*WS*0.5,ZG);
-    put2('Dirección del viento',xOf(aIdx),Math.max(h.wind_gusts_10m[aIdx],h.wind_speed_10m[aIdx])*WS*0.5+1.4,ZA);
-    put2('Viento',xOf(sIdx),h.wind_speed_10m[sIdx]*WS*0.5,ZS);
-    put2('Luna',xOf(moonIdx),0.3,5.35);
-    if(pIdx>=0) put2('Lluvia',xOf(pIdx),Math.max(0.08,h.precipitation[pIdx]*2)+0.3,ZP);   // encima de la barra: a media altura queda tapada por la caja
+    const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
+    for(const k in byDay){
+      const ii=byDay[k]; if(ii.length<6)continue;
+      const mxT=peak(ii,h.temperature_2m), tI=Math.max(ii[0],mxT-5);   // unas horas antes del pico: justo en el pico queda tapada por la maqueta
+      put2('Temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.35,(ZT0+ZT1)/2);
+      const gI=peak(ii,h.wind_gusts_10m);
+      put2('Ráfagas',xOf(gI),h.wind_gusts_10m[gI]*WS*0.5,ZG);
+      const sI=peak(ii,h.wind_speed_10m);
+      put2('Viento',xOf(sI),h.wind_speed_10m[sI]*WS*0.5,ZS);
+      const aIdx=(()=>{let m=ii[0];for(const i of ii)if(Math.max(h.wind_gusts_10m[i],h.wind_speed_10m[i])>Math.max(h.wind_gusts_10m[m],h.wind_speed_10m[m]))m=i;return m;})();
+      put2('Dirección del viento',xOf(aIdx),Math.max(h.wind_gusts_10m[aIdx],h.wind_speed_10m[aIdx])*WS*0.5+1.4,ZA);
+      const dI=ii.find(i=>h.is_day[i]);
+      if(dI!=null) put2('Horas de sol',xOf(dI),0.5,-1);
+      const mI=ii.find(i=>moonAlt(msOfT(h.time[i]))>MOON_H0);
+      if(mI!=null) put2('Luna',xOf(mI),0.3,5.35);
+    }
   }
 }
 
