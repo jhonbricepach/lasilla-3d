@@ -21,6 +21,9 @@ h1{font-size:16px;margin:0}
 .k span{font-size:11px;opacity:.7}
 input[type=range]{width:100%;height:34px;accent-color:#28c8ff}
 #views{display:flex;gap:6px}
+#tiltCtl{position:fixed;left:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;z-index:5}
+#tiltCtl button{flex:none;width:44px;height:44px;border-radius:50%;background:#18243dcc;font-size:19px;padding:0;min-height:0;line-height:1;backdrop-filter:blur(2px)}
+#tiltCtl button:active{background:#28c8ff;color:#06101e}
 button{flex:1;background:#18243d;color:#e8eefc;border:0;border-radius:8px;padding:10px 6px;font:inherit;min-height:42px}
 button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#070b14}
@@ -107,6 +110,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
     <span>Viento: <i style="background:#4ade80"></i>&lt;10 <i style="background:#3b82f6"></i>10–15 <i style="background:#ef4444"></i>&gt;15 m/s</span>
   </div>
 </div>
+<div id="tiltCtl"><button id="tiltUp" title="Inclinar arriba">▲</button><button id="tiltDown" title="Inclinar abajo">▼</button></div>
 <div id="bot">
   <div id="when">—</div>
   <div id="info"></div>
@@ -208,6 +212,18 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x070b14);
 const cam=new THREE.PerspectiveCamera(45,1,0.1,600);
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);
+function tiltCam(d){
+  const off=cam.position.clone().sub(ctl.target);
+  const sp=new THREE.Spherical().setFromVector3(off);
+  sp.phi=Math.min(ctl.maxPolarAngle-0.01,Math.max(ctl.minPolarAngle+0.01,sp.phi+d));
+  off.setFromSpherical(sp); cam.position.copy(ctl.target).add(off); cam.lookAt(ctl.target);
+}
+let tiltTimer=null;
+function tiltHold(d){ clearInterval(tiltTimer); tiltCam(d); tiltTimer=setInterval(()=>tiltCam(d),30); }
+function tiltRelease(){ clearInterval(tiltTimer); tiltTimer=null; }
+$('tiltUp').addEventListener('pointerdown',()=>tiltHold(-0.035));
+$('tiltDown').addEventListener('pointerdown',()=>tiltHold(0.035));
+addEventListener('pointerup',tiltRelease); addEventListener('pointercancel',tiltRelease);
 ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495; ctl.minDistance=0.4; ctl.maxDistance=260;
 scene.add(new THREE.AmbientLight(0xffffff,0.6));
 const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(12,30,22); scene.add(sun);
