@@ -213,12 +213,8 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x070b14);
 const cam=new THREE.PerspectiveCamera(45,1,0.1,600);
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);
-function tiltCam(d){
-  const off=cam.position.clone().sub(ctl.target);
-  const sp=new THREE.Spherical().setFromVector3(off);
-  sp.phi=Math.min(ctl.maxPolarAngle-0.01,Math.max(ctl.minPolarAngle+0.01,sp.phi+d));
-  off.setFromSpherical(sp); cam.position.copy(ctl.target).add(off); cam.lookAt(ctl.target);
-}
+let pitchOffset=0;   // mira hacia arriba/abajo sin mover la cámara ni “volcar” el mapa
+function tiltCam(d){ pitchOffset=Math.max(-1.1,Math.min(1.1,pitchOffset-d)); }
 let tiltDragging=false;
 const tiltBarEl=$('tiltBar');
 tiltBarEl.addEventListener('pointerdown',e=>{tiltDragging=true; tiltBarEl.classList.add('on'); tiltBarEl.setPointerCapture(e.pointerId);});
@@ -1190,6 +1186,7 @@ function setView(v){
   }
   const fd=v==='auto'?autoR*1.4:v==='dia'?40:dist;
   scene.fog=new THREE.Fog(skyCol.getHex(),fd+25,fd+120);
+  pitchOffset=0;
   ctl.update();
 }
 
@@ -1280,6 +1277,7 @@ function animWind(now){
 (function loop(){
   requestAnimationFrame(loop);
   if(tour.on)tourCam(performance.now()); else if(view==='auto'&&data)autoCam(performance.now()); else if(view==='dia'&&dayRot&&data)dayCam(performance.now()); else ctl.update();
+  if(pitchOffset)cam.rotateX(pitchOffset);   // el suelo queda quieto; solo se revela más cielo/nubes arriba
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
