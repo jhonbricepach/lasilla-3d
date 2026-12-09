@@ -1008,14 +1008,15 @@ function build(){
   layerNames=new THREE.Group(); world.add(layerNames);
   {
     const sz=0.68;   // mas chico que el intento anterior, con contorno oscuro para que igual se lea bien
-    const put2=(t,x,y,z,c,s2)=>{const s=label(t,s2||sz,c||'#ffffff',null,true); s.center.set(0.5,0.5); s.position.set(x,y,z); layerNames.add(s);};
+    const put2=(t,x,y,z,c,s2,flat)=>{const s=label(t,s2||sz,c||'#ffffff',null,true); s.center.set(0.5,0.5); s.position.set(x,y,z); if(flat){s.material.depthTest=false;s.renderOrder=5;} layerNames.add(s);};
     const peak=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]>arr[m])m=i;return m;};
     const valley=(ii,arr)=>{let m=ii[0];for(const i of ii)if(arr[i]<arr[m])m=i;return m;};
     for(const k in byDay){
       const ii=byDay[k]; if(ii.length<6)continue;
       const mxT=peak(ii,h.temperature_2m), mnT=valley(ii,h.temperature_2m);
-      const tI=mnT+Math.round((mxT-mnT)*0.45);   // más chica y sobre el tramo que sube, después del valle
-      put2('temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.15,(ZT0+ZT1)/2,'#ff6a3a',0.42);
+      const tI=mnT+Math.round((mxT-mnT)*0.65);   // más chica, sobre el tramo que sube, bien visible y completa
+      // depthTest:false para que la ladera de la maqueta no se la coma, como pasaba antes
+      put2('temperatura',xOf(tI),(h.temperature_2m[tI]+TBASE)*TS+0.35,(ZT0+ZT1)/2,'#ff6a3a',0.42,true);
       const gI=peak(ii,h.wind_gusts_10m);
       put2('Ráfagas',xOf(gI),h.wind_gusts_10m[gI]*WS*0.5,ZG);
       const sI=peak(ii,h.wind_speed_10m);
