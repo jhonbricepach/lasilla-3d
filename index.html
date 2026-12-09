@@ -937,14 +937,16 @@ function build(){
   tintClouds();
 
   // el observatorio La Silla en miniatura sobre la cumbre de cada cerro (máxima de cada día): es el mismo cerro, día tras día.
-  // Cada edificio se apoya en la altura real de la cinta donde cae, así nada queda flotando ni enterrado.
+  // Va siempre entero y sin deformar: antes cada edificio se bajaba a la altura de la cinta bajo sus pies y, en los
+  // días de cumbre angosta, el observatorio salía desparejo y parecía otro cerro distinto.
+  // Se hunde un poco (menos que el zócalo de 0,10) para que en las cumbres angostas no se vea aire bajo los extremos.
+  const LS_HUNDE=0.06;
   const yAt=x=>{const f=Math.min(N-1,Math.max(0,(x-X0)/DX)),i0=Math.floor(f),i1=Math.min(N-1,i0+1),t=h.temperature_2m[i0]+(h.temperature_2m[i1]-h.temperature_2m[i0])*(f-i0);return Math.max(0.05,(t+TBASE)*TS);};
   for(const k in byDay){
     const ii=byDay[k]; if(ii.length<6)continue;
     let mx=ii[0]; for(const i of ii) if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;
     const x0=xOf(mx), y0=yAt(x0), tpl=makeLaSilla(), ls=tpl.clone();
-    ls.position.set(x0,y0,(ZT0+ZT1)/2);
-    ls.children.forEach(c=>{c.position.y=yAt(x0+c.position.x)-y0;});
+    ls.position.set(x0,y0-LS_HUNDE,(ZT0+ZT1)/2);
     world.add(ls);
   }
 
