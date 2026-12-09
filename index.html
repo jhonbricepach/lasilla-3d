@@ -25,7 +25,6 @@ button{flex:1;background:#18243d;color:#e8eefc;border:0;border-radius:8px;paddin
 button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #msg{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;background:#070b14}
 #msg[hidden]{display:none}
-#esoBtn{flex:1.3}
 /* tira con todas las horas de cada día */
 #hours{display:flex;overflow-x:auto;gap:10px;margin:2px 0 8px;padding-bottom:4px;scrollbar-width:thin;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
 .dg{flex:none}
@@ -37,18 +36,6 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 .hc.now{outline:1px solid #ffffff99}
 .hc.on{background:#28c8ff;color:#06101e;font-weight:600}
 .hc.on small{opacity:1}
-#esoPan{position:fixed;inset:0;z-index:20;background:#101010;display:flex;flex-direction:column}
-#esoPan[hidden]{display:none}
-#esoBar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#070b14;border-bottom:1px solid #223}
-#esoBar b{flex:1;font-size:15px}
-#esoBar button{flex:none;min-height:36px;padding:8px 14px}
-#esoScroll{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
-#esoWrap{position:relative;width:1600px;height:1400px;transform-origin:0 0}
-#esoFrame{position:absolute;left:0;top:0;width:1600px;height:1400px;border:0;background:#101010}
-#esoHints{position:absolute;left:0;top:0;width:1600px;height:128px;padding:8px 8px 0;background:#101010;border-bottom:1px solid #ccc;font:16px/1.25 "Times New Roman",serif;color:#fff}
-#esoHints ul{margin:6px 0 0;padding-left:40px}
-#esoHints .t{color:#f00}
-#esoHints .c{color:#0ff}
 /* recorrido de 5 días (celular): una vuelta de 360° por día con el resumen en grande */
 #tour{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:14px 14px calc(14px + env(safe-area-inset-bottom));
   background:linear-gradient(#070b1400,#070b14f2 26%);pointer-events:none}
@@ -100,7 +87,6 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   #hr{height:30px;margin:0 0 2px}
   #hours{margin:0 0 6px}
   button{min-height:34px;padding:6px 4px;font-size:13px}
-  #esoBtn{flex:1} #esoBtn .lg{display:none}
   #satBtn .lg{display:none}
 }
 @media(min-width:900px){#bot{left:auto;width:520px;right:12px;bottom:12px;border-radius:14px;background:#070b14e6;padding:12px}}
@@ -126,23 +112,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   <div id="info"></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
   <div id="hours" aria-label="Horas"></div>
-  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="esoBtn"><span class="lg">Estación </span>ESO</button><button id="satBtn">Sat<span class="lg">élite</span></button></div>
-</div>
-<div id="esoPan" hidden>
-  <div id="esoBar"><b>La Silla · MeteoMonitor ESO</b><button id="esoUpd">Actualizar</button><button id="esoClose">✕ Cerrar</button></div>
-  <div id="esoScroll"><div id="esoWrap">
-    <iframe id="esoFrame" title="MeteoMonitor ESO" scrolling="no"></iframe>
-    <!-- tapa el bloque "Hints" de ESO con el resumen del viento del modelo (anemómetro del cerro fuera de servicio) -->
-    <div id="esoHints">
-      <b class="t">Viento (estimado):</b>
-      <ul>
-        <li><span class="c">Velocidad: <b id="e_s">--</b> m/s (<span id="e_k">--</span> km/h) · Ráfaga: <b id="e_g">--</b> m/s · Dirección: <b id="e_d">--</b></span>
-        <li>Estado: <b id="e_f">--</b> &nbsp;·&nbsp; Máx. ráfaga próximas 6 h: <span id="e_m">--</span> m/s
-        <li>Modelo Open-Meteo para La Silla (anemómetro del cerro fuera de servicio). Hora del modelo: <span id="e_t">--</span> h local. Página ESO auto-actualizada cada 2 min.
-        <li>Límites ESO: &lt;14 m/s verde · 14–18 amarillo (no observar contra el viento) · &gt;18 rojo (cerrar cúpula). NTT: 12 y 15 m/s.
-      </ul>
-    </div>
-  </div></div>
+  <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="satBtn">Sat<span class="lg">élite</span></button></div>
 </div>
 <div id="satPan" hidden>
   <div id="satBar"><b>La Silla · Satélite GOES-19</b><button id="satIR" class="on">Infrarrojo</button><button id="satGC">Color</button><button id="satPlay">▶ Animar 2 h</button><button id="satUpd">Actualizar</button><button id="satClose">✕ Cerrar</button></div>
@@ -1227,35 +1197,6 @@ async function load(first){
   }
 }
 
-// ---- panel Estación ESO: MeteoMonitor incrustado + viento del modelo ----
-const ESO='https://www.ls.eso.org/lasilla/dimm/meteomonitor.html';
-const esoPan=$('esoPan'), esoWrap=$('esoWrap'), esoFrame=$('esoFrame');
-let esoTimer=null;
-function esoFit(){const s=Math.min(1,$('esoScroll').clientWidth/1600);esoWrap.style.transform='scale('+s+')';esoWrap.style.marginBottom=(-1400*(1-s))+'px';esoWrap.style.marginRight=(-1600*(1-s))+'px';}
-function esoReload(){esoFrame.src=ESO+'?t='+Date.now();}
-function esoWind(){
-  if(!data)return;
-  const h=data.hourly, i=nowIndex(), ms=v=>v/3.6;
-  const s=ms(h.wind_speed_10m[i]), g=ms(h.wind_gusts_10m[i]), d=h.wind_direction_10m[i];
-  const fut=h.wind_gusts_10m.slice(i,i+7).map(ms);
-  const [txt,col]=s>18?['CERRAR CÚPULA (>18 m/s)','#ff4040']:s>=14?['No observar contra el viento (14–18 m/s)','#ffff00']:s>=12?['Atención NTT (≥12 m/s)','#ffff00']:['Normal','#00ff00'];
-  $('e_s').textContent=s.toFixed(1); $('e_k').textContent=Math.round(h.wind_speed_10m[i]);
-  $('e_g').textContent=g.toFixed(1);
-  $('e_d').textContent=RUMBO[Math.round(d/22.5)%16]+' ('+Math.round(d)+'°)';
-  $('e_f').textContent=txt; $('e_f').style.color=col;
-  $('e_m').textContent=Math.max(...fut).toFixed(1);
-  $('e_t').textContent=h.time[i].slice(11,16);
-}
-function esoOpen(on){
-  esoPan.hidden=!on; clearInterval(esoTimer);
-  if(on){esoReload();esoWind();esoFit();esoTimer=setInterval(()=>{esoReload();esoWind();},120000);}
-  else esoFrame.src='about:blank';
-}
-$('esoBtn').onclick=()=>esoOpen(true);
-$('esoClose').onclick=()=>esoOpen(false);
-$('esoUpd').onclick=()=>{esoReload();esoWind();};
-addEventListener('resize',()=>{if(!esoPan.hidden)esoFit();});
-addEventListener('keydown',e=>{if(e.key==='Escape'&&!esoPan.hidden)esoOpen(false);});
 
 $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
