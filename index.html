@@ -757,6 +757,13 @@ let dogs=[];
 
 const xOf=i=>X0+i*DX;
 const narrow=()=>innerWidth/innerHeight<1;
+const FIT_PC=40;                      // en PC se ve una ventana de ~80 h que avanza con la hora
+let camFit=0, camPadL=4, camPadR=4;   // ventana visible y margen a los lados (los fija setView)
+function camX(x){                     // sigue a la línea de la hora, sin pasarse de los extremos del gráfico
+  const a=X0-camPadL, b=X0+W+camPadR, half=camFit/2;
+  if(b-a<=camFit) return (a+b)/2;
+  return Math.max(a+half,Math.min(b-half,x));
+}
 function terrainY(x){
   if(!data)return 0.05;
   const h=data.hourly, f=Math.min(N-1,Math.max(0,(x-X0)/DX)), i0=Math.floor(f), i1=Math.min(N-1,i0+1);
@@ -1081,7 +1088,6 @@ function nowIndex(){
 function card(v,l){return '<div class="k"><b>'+v+'</b><span>'+l+'</span></div>';}
 function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
-  const dxs=xOf(i)-(cursor?cursor.position.x:0);
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
   for(const t of layerTags) t.s.position.y=t.yf(i);
   updateSky(i); markHour(i);
@@ -1091,7 +1097,9 @@ function setHour(i,move){
   const hd=dayOf(h.time[i]);
   cursorLbl=label(DIAS[hd.getDay()]+' '+h.time[i].slice(11,16)+' h',narrow()?0.7:1.1,'#06101e','#28c8ff');
   cursorLbl.position.set(0,narrow()?8.5:7.5,6.5); cursorLbl.renderOrder=10; cursorLbl.material.depthTest=false; cursor.add(cursorLbl);
-  if(move!==false&&narrow()&&view!=='arriba'&&view!=='auto'&&view!=='dia'){ctl.target.x+=dxs;cam.position.x+=dxs;}
+  if(move!==false&&view!=='arriba'&&view!=='auto'&&view!=='dia'){   // la vista avanza junto con la línea
+    const dx2=camX(xOf(i))-ctl.target.x; ctl.target.x+=dx2; cam.position.x+=dx2;
+  }
   const t=h.time[i], d=dayOf(t);
   $('when').textContent=DIAS_L[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1)+' · '+t.slice(11,16)+' h'+(i===nowIndex()?' (ahora)':'');
   const dir=h.wind_direction_10m[i], ws=h.wind_speed_10m[i], ms=ws/3.6;
@@ -1178,9 +1186,10 @@ function setView(v){
   document.querySelectorAll('#views button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(compass)compass.visible=v==='arriba';
   const asp=innerWidth/innerHeight, vf=Math.tan(22.5*Math.PI/180), hf=vf*asp;
-  const fitW=narrow()?19:W+8;   // en celular se ven ~24 h para que cada hora sea legible
+  camPadL=4; camPadR=4;
+  const fitW=narrow()?19:Math.min(W+camPadL+camPadR,FIT_PC); camFit=fitW;   // ventana que sigue a la hora
   const dist=Math.max((fitW/2)/hf, 9/vf);
-  const cx=narrow()?xOf(cur):0, oy=narrow()?-3.5:0;   // en celular, el gráfico sube para no quedar bajo el panel
+  const cx=camX(xOf(cur)), oy=narrow()?-3.5:0;   // en celular, el gráfico sube para no quedar bajo el panel
   if(v==='3d'){ctl.target.set(cx,2.5+oy,-1);cam.position.set(cx,2.5+oy+dist*0.72,-1+dist*0.72);}
   if(v==='frente'){ctl.target.set(cx,5.5+oy,0);cam.position.set(cx,6+oy,dist);}
   if(v==='arriba'){const d2=Math.max((W+8)/2/hf,16/vf);ctl.target.set(0,0,-1);cam.position.set(0,d2,-0.99);}
