@@ -704,22 +704,50 @@ function makeLaSilla(){
 // ---- un perrito pequeño en el valle entre dos cerros: corre, se sienta y se echa, sin salir de ahí ----
 // (se crea uno nuevo cada vez: así userData.legs/tail/head apuntan siempre a los objetos reales de ESTE perrito,
 // y no a los del molde, que un clone() no vuelve a enlazar)
+const DOG_SPH=new THREE.SphereGeometry(1,12,10);
 function makeDog(){
   const root=new THREE.Group();
-  const fur=new THREE.MeshLambertMaterial({color:0xc98a4b}), dark=new THREE.MeshLambertMaterial({color:0x8a5a2a}), nose=new THREE.MeshLambertMaterial({color:0x1a1410}), cream=new THREE.MeshLambertMaterial({color:0xead9b8});
-  const body=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.16,0.14),fur); body.position.set(0,0.19,0); root.add(body); root.userData.body=body;
-  const chest=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.1,0.15),cream); chest.position.set(0.17,0.14,0); root.add(chest);
-  const head=new THREE.Group(); head.position.set(0.2,0.2,0);
-  const skull=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.12,0.11),fur); skull.position.set(0,0.05,0); head.add(skull);
-  const snout=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.06,0.08),fur); snout.position.set(0.1,0,0); head.add(snout);
-  const nz=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.04,0.05),nose); nz.position.set(0.15,0,0); head.add(nz);
-  const earL=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.08,0.05),dark); earL.position.set(-0.02,0.12,0.055); earL.rotation.z=-0.3; head.add(earL);
-  const earR=earL.clone(); earR.position.z=-0.055; head.add(earR);
-  root.add(head); root.userData.head=head;
-  const tail=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.02,0.02),dark); tail.position.set(-0.24,0.26,0); tail.rotation.z=0.5; root.add(tail); root.userData.tail=tail;
-  const legGeo=new THREE.BoxGeometry(0.035,0.19,0.035);
-  const mkLeg=(x,z)=>{const g=new THREE.Group(); g.position.set(x,0.19,z); const l=new THREE.Mesh(legGeo,fur); l.position.y=-0.095; g.add(l); root.add(g); return g;};
-  root.userData.legs=[mkLeg(0.13,0.045),mkLeg(0.13,-0.045),mkLeg(-0.13,0.045),mkLeg(-0.13,-0.045)];
+  const gold =new THREE.MeshLambertMaterial({color:0xc8863c});   // dorado del lomo
+  const gold2=new THREE.MeshLambertMaterial({color:0xdfa75f});   // hocico y cañas, algo más claro
+  const cream=new THREE.MeshLambertMaterial({color:0xefd9a9});   // flecos: pecho, vientre y cola
+  const earm =new THREE.MeshLambertMaterial({color:0xa96c2c});   // orejas, más oscuras
+  const black=new THREE.MeshLambertMaterial({color:0x15110d});
+  const blob=(m,sx,sy,sz,x,y,z,p)=>{const o=new THREE.Mesh(DOG_SPH,m);o.scale.set(sx,sy,sz);o.position.set(x,y,z);p.add(o);return o;};
+  // todo cuelga del tronco, así al echarse bajan también la cabeza y las patas
+  const torso=new THREE.Group(); torso.position.y=0.23; root.add(torso); root.userData.body=torso;
+  blob(gold ,0.205,0.102,0.095, 0.000, 0.000,0,torso);
+  blob(gold ,0.100,0.100,0.092, 0.105,-0.005,0,torso);
+  blob(gold ,0.092,0.092,0.090,-0.125,-0.005,0,torso);
+  blob(cream,0.145,0.030,0.070, 0.015,-0.082,0,torso);
+  blob(cream,0.048,0.052,0.058, 0.165,-0.048,0,torso);
+  blob(gold ,0.062,0.070,0.065, 0.125, 0.030,0,torso);   // cuello
+  blob(gold ,0.050,0.058,0.055, 0.180, 0.075,0,torso);
+  // cabeza: cráneo ancho, hocico largo y orejas caídas pegadas a las mejillas
+  const head=new THREE.Group(); head.position.set(0.240,0.115,0); torso.add(head); root.userData.head=head;
+  blob(gold ,0.058,0.052,0.054, 0.000, 0.000, 0.000,head);
+  blob(gold2,0.075,0.030,0.032, 0.085,-0.024, 0.000,head);
+  blob(black,0.015,0.013,0.015, 0.155,-0.018, 0.000,head);
+  blob(black,0.009,0.010,0.009, 0.052, 0.014, 0.032,head);
+  blob(black,0.009,0.010,0.009, 0.052, 0.014,-0.032,head);
+  blob(earm ,0.024,0.058,0.014,-0.004,-0.038, 0.058,head).rotation.z=0.15;
+  blob(earm ,0.024,0.058,0.014,-0.004,-0.038,-0.058,head).rotation.z=0.15;
+  // cola emplumada: dorada arriba y con fleco crema abajo
+  const tail=new THREE.Group(); tail.position.set(-0.195,0.030,0); tail.rotation.z=0.22; torso.add(tail); root.userData.tail=tail;
+  blob(gold ,0.055,0.032,0.030,-0.040,-0.005,0,tail);
+  blob(gold ,0.055,0.028,0.026,-0.100,-0.025,0,tail);
+  blob(gold2,0.045,0.022,0.020,-0.155,-0.048,0,tail);
+  blob(cream,0.085,0.020,0.018,-0.095,-0.046,0,tail);
+  // patas: muslo, caña y pata clara; las de atrás con fleco en el muslo
+  const mkLeg=(x,z,back)=>{
+    const g=new THREE.Group(); g.position.set(x,0,z); torso.add(g);
+    const up=new THREE.Mesh(new THREE.CylinderGeometry(0.030,0.023,0.125,8),gold);  up.position.y=-0.062; g.add(up);
+    const lo=new THREE.Mesh(new THREE.CylinderGeometry(0.021,0.019,0.115,8),gold2); lo.position.y=-0.160; g.add(lo);
+    blob(cream,0.029,0.021,0.025,0.008,-0.208,0,g);
+    if(back) blob(cream,0.026,0.055,0.028,-0.030,-0.070,0,g);
+    return g;
+  };
+  root.userData.legs=[mkLeg(0.110,0.050,false),mkLeg(0.110,-0.050,false),mkLeg(-0.110,0.050,true),mkLeg(-0.110,-0.050,true)];
+  root.scale.setScalar(0.8);
   return root;
 }
 
@@ -1245,20 +1273,23 @@ function animDogs(now){
     const obj=d.obj, legs=obj.userData.legs, tail=obj.userData.tail, body=obj.userData.body, head=obj.userData.head;
     const t=(s+d.ph)%DOG_CYCLE;
     let x=d.cx;
-    if(t<DOG_WALK){
-      x=d.cx+Math.sin(t/DOG_WALK*Math.PI*2)*0.26;
+    if(t<DOG_WALK){                                      // trota de un lado a otro, mirando hacia donde va
+      const u=t/DOG_WALK;
+      x=d.cx+Math.sin(u*Math.PI*2)*0.26;
+      obj.rotation.y=Math.cos(u*Math.PI*2)>=0?0:Math.PI;
       const sw=Math.sin(s*9+d.ph);
-      legs[0].rotation.x=sw*0.6; legs[3].rotation.x=sw*0.6;
-      legs[1].rotation.x=-sw*0.6; legs[2].rotation.x=-sw*0.6;
-      body.position.y=0.19+Math.abs(sw)*0.015; head.position.y=0.2;
+      legs[0].rotation.z=sw*0.55; legs[3].rotation.z=sw*0.55;
+      legs[1].rotation.z=-sw*0.55; legs[2].rotation.z=-sw*0.55;
+      body.position.y=0.23+Math.abs(sw)*0.015; head.position.y=0.115;
       tail.rotation.y=Math.sin(s*7+d.ph)*0.4;
-    } else if(t<DOG_WALK+DOG_IDLE){
-      legs.forEach(l=>l.rotation.x=0); body.position.y=0.19; head.position.y=0.2;
+    } else if(t<DOG_WALK+DOG_IDLE){                      // parado, moviendo la cola
+      legs.forEach(l=>l.rotation.z=0);
+      body.position.y=0.23; head.position.y=0.115;
       tail.rotation.y=Math.sin(s*2+d.ph)*0.25;
-    } else {
+    } else {                                             // echado, con las patas estiradas
       const lie=Math.min(1,(t-DOG_WALK-DOG_IDLE)/1.5);
-      legs.forEach((l,k)=>{l.rotation.x=lie*(k<2?1.3:-1.3);});
-      body.position.y=0.19-0.1*lie; head.position.y=0.2-0.08*lie; tail.rotation.y=0;
+      legs.forEach((l,k)=>{l.rotation.z=lie*(k<2?1.35:-1.35);});
+      body.position.y=0.23-0.125*lie; head.position.y=0.115-0.05*lie; tail.rotation.y=0;
     }
     obj.position.set(x,terrainY(x),d.cz);
   });
