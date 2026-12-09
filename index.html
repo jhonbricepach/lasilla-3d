@@ -213,12 +213,17 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x070b14);
 const cam=new THREE.PerspectiveCamera(45,1,0.1,600);
 const ctl=new THREE.OrbitControls(cam,renderer.domElement);
-let pitchOffset=0;   // mira hacia arriba/abajo sin mover la cámara ni “volcar” el mapa
-function tiltCam(d){ pitchOffset=Math.max(-1.1,Math.min(1.1,pitchOffset-d)); }
+function tiltCam(dyPix){   // como el pan de dos dedos en el celular: traslada la cámara y el punto mirado, sin girar nada
+  cam.updateMatrixWorld();
+  const te=cam.matrixWorld.elements, up=new THREE.Vector3(te[4],te[5],te[6]).normalize();
+  const dist=cam.position.distanceTo(ctl.target), f=2*dist*Math.tan(cam.fov*Math.PI/360)/renderer.domElement.clientHeight;
+  const delta=up.multiplyScalar(-dyPix*f);
+  cam.position.add(delta); ctl.target.add(delta);
+}
 let tiltDragging=false;
 const tiltBarEl=$('tiltBar');
 tiltBarEl.addEventListener('pointerdown',e=>{tiltDragging=true; tiltBarEl.classList.add('on'); tiltBarEl.setPointerCapture(e.pointerId);});
-addEventListener('pointermove',e=>{if(tiltDragging) tiltCam(e.movementY*0.006);});
+addEventListener('pointermove',e=>{if(tiltDragging) tiltCam(e.movementY);});
 const tiltStop=()=>{tiltDragging=false; tiltBarEl.classList.remove('on');};
 addEventListener('pointerup',tiltStop); addEventListener('pointercancel',tiltStop);
 ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.maxPolarAngle=Math.PI*0.495; ctl.minDistance=0.4; ctl.maxDistance=260;
@@ -1186,7 +1191,6 @@ function setView(v){
   }
   const fd=v==='auto'?autoR*1.4:v==='dia'?40:dist;
   scene.fog=new THREE.Fog(skyCol.getHex(),fd+25,fd+120);
-  pitchOffset=0;
   ctl.update();
 }
 
@@ -1277,7 +1281,6 @@ function animWind(now){
 (function loop(){
   requestAnimationFrame(loop);
   if(tour.on)tourCam(performance.now()); else if(view==='auto'&&data)autoCam(performance.now()); else if(view==='dia'&&dayRot&&data)dayCam(performance.now()); else ctl.update();
-  if(pitchOffset)cam.rotateX(pitchOffset);   // el suelo queda quieto; solo se revela más cielo/nubes arriba
   stars.position.copy(cam.position);                          // el cielo acompaña a la cámara
   // el sol se dibuja sobre el gráfico, junto al cursor: sube con la elevación y se corre al este/oeste
   if(cursor)sunSpr.position.set(cursor.position.x+sunDir.x*9,13.6+Math.max(0,sunDir.y)*6,-9+sunDir.z*2);
