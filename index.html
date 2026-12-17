@@ -1235,46 +1235,28 @@ function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=inne
 addEventListener('resize',resize);
 
 // ---- Lo que mide la estacion de ESO en el cerro (MeteoMonitor del DIMM, se actualiza cada 2 min) ----
-// La pagina de ESO no manda cabecera CORS, asi que desde github.io el navegador no la puede leer
-// directo. Se intenta igual (por si algun dia la agregan) y si no, se pasa por un lector publico.
-// Si las dos fallan, la fila simplemente no se muestra: el pronostico no depende de esto.
-const ESO_URL='https://www.ls.eso.org/lasilla/dimm/meteo_light.html';
-const ESO_VIA=['https://www.ls.eso.org/lasilla/dimm/meteo_light.html','https://r.jina.ai/https://www.ls.eso.org/lasilla/dimm/meteo_light.html'];
-// Deja el texto plano, venga como HTML crudo o como la tabla en markdown del lector
-function esoPlano(s){
-  return s.replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
-          .replace(/<[^>]*>/g,' ')
-          .replace(/&#0?32;|&nbsp;/g,' ')
-          .replace(/&#x[0-9a-fA-F]+;|&[a-z]+;/g,' ')
-          .replace(/\s+/g,' ');
-}
-function esoVal(txt,etiqueta){
-  const m=new RegExp(etiqueta+'\\s*:?\\s*\\|?\\s*(-?\\d+(?:\\.\\d+)?)','i').exec(txt);
-  return m?parseFloat(m[1]):null;
-}
-function esoParse(raw){
-  const txt=esoPlano(raw);
-  if(!/Humidity/i.test(txt))return null;
-  const ut=/UT\s*:?\s*\|?\s*(\d{4}-\d\d-\d\d)\s*\|?\s*(\d\d:\d\d)/.exec(txt);
-  return {
-    hum:esoVal(txt,'Humidity'), temp:esoVal(txt,'Temperature'), rocio:esoVal(txt,'Dew Point'),
-    pres:esoVal(txt,'Atm\\. Pressure'), nub:esoVal(txt,'Clouds'), sol:esoVal(txt,'Sun Altitude'),
-    seeing:esoVal(txt,'DIMM Seeing'),
-    ut:ut?ut[1]+' '+ut[2]+' UT':null
-  };
-}
-let esoDirecto=true;   // el intento directo se hace una sola vez: si no hay CORS, no se insiste
+// De donde salen estos numeros: una tarea del repositorio (.github/workflows/estacion.yml)
+// lee la estacion de La Silla cada diez minutos y deja el resultado aqui. No se lee a ESO
+// desde el navegador porque su servidor no manda la cabecera CORS que el navegador exige, y
+// porque se cae a ratos: el 17 de diciembre de 2026 estuvo horas sin responder, y entonces
+// esta fila no cargaba en el celular y en el computador tardaba y se caia igual.
+// Leyendolo del lado del servidor eso ya no pasa, y si ESO esta caido se conserva el ultimo
+// dato bueno, con su hora a la vista, que es mas util que una fila vacia.
+const ESO_JSON='https://raw.githubusercontent.com/jhonbricepach/lasilla-3d/datos/estacion.json';
 async function esoCargar(){
-  for(const u of ESO_VIA){
-    if(u===ESO_VIA[0]&&!esoDirecto)continue;
-    try{
-      const r=await fetch(u+(u.indexOf('?')<0?'?':'&')+'z='+Date.now(),{cache:'no-store'});
-      if(!r.ok){if(u===ESO_VIA[0])esoDirecto=false; continue;}
-      const p=esoParse(await r.text());
-      if(p&&p.hum!=null)return p;
-    }catch(e){ if(u===ESO_VIA[0])esoDirecto=false; }
-  }
-  return null;
+  try{
+    const r=await fetch(ESO_JSON+'?z='+Math.floor(Date.now()/60000),{cache:'no-store'});
+    if(!r.ok)return null;
+    const p=await r.json();
+    return (p&&p.temp!=null&&p.hum!=null)?p:null;
+  }catch(e){ return null; }
+}
+// Cuanto hace que se midio. La tarea corre cada 10 min, asi que lo normal son 0 a 15.
+function esoEdad(ut){
+  if(!ut)return null;
+  const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(ut); if(!m)return null;
+  const t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+  return Math.round((Date.now()-t)/60000);
 }
 function esoPanel(p){
   if(!p){$('eso').hidden=true;$('esoHead').hidden=true;return;}
@@ -1289,7 +1271,10 @@ function esoPanel(p){
     (p.nub!=null?card(n(p.nub,1)+' W/m²','Pirgeómetro'+cielo):'')+
     (p.sol!=null?card(n(p.sol,0)+'°','Altura del Sol'):'')+
     (p.seeing!=null?card(n(p.seeing,2)+'″','Seeing DIMM'):'');
-  $('esoT').textContent=p.ut?('ESO · '+p.ut):'ESO';
+  const e=esoEdad(p.ut);
+  // Si el dato quedo viejo se dice, para que nadie lo lea como si fuera de recien.
+  const atraso=e==null?'':e>=45?(' · hace '+(e<120?e+' min':Math.round(e/60)+' h')):'';
+  $('esoT').textContent=(p.ut?('ESO · '+p.ut+' UT'):'ESO')+atraso;
   $('eso').hidden=false; $('esoHead').hidden=false;
 }
 async function esoTick(){ esoPanel(await esoCargar()); }
@@ -1317,7 +1302,7 @@ async function load(first){
 }
 
 
-esoTick(); setInterval(esoTick,120000);   // la estacion publica un dato nuevo cada 2 min
+esoTick(); setInterval(esoTick,300000);   // la tarea del repositorio publica cada 10 min
 $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});

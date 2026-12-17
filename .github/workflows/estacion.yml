@@ -1,0 +1,46 @@
+# Lee la estacion de La Silla cada diez minutos y deja el resultado en la rama "datos",
+# que la pagina sí puede pedir. El porque esta en tools/estacion.py.
+#
+# La rama "datos" se rehace entera en cada vuelta: siempre tiene un solo commit y un solo
+# archivo, asi que el historial de "main" no se llena de ruido.
+name: Estación de La Silla
+
+on:
+  schedule:
+    # A los 4 minutos, no en punto: GitHub atrasa menos los horarios poco concurridos.
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: estacion
+  cancel-in-progress: false
+
+jobs:
+  leer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lo último que se publicó
+        # Sirve de respaldo si hoy las dos fuentes de ESO estan caidas.
+        run: |
+          curl -sfL -m 20 -o previo.json \
+            "https://raw.githubusercontent.com/${{ github.repository }}/datos/estacion.json" || true
+
+      - name: Leer la estación
+        run: python3 tools/estacion.py estacion.json previo.json
+
+      - name: Publicar en la rama datos
+        run: |
+          mkdir pub && cp estacion.json pub/
+          cd pub && git init -q && git checkout -q --orphan datos
+          git add estacion.json
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -q -m "Estación de La Silla · $(date -u '+%Y-%m-%d %H:%M UT')"
+          git push -q --force \
+            "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" \
+            HEAD:refs/heads/datos
