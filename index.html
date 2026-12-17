@@ -549,10 +549,11 @@ function makeLaSilla(){
     const dirtMat=new THREE.MeshLambertMaterial({map:dirtTex});
     const suelo=item(LS_PX0,LS_PY0);                    // al centro, igual que el NTT
     const tierra=new THREE.Mesh(new THREE.CircleGeometry(1,28),dirtMat);
-    tierra.rotation.x=-Math.PI/2; tierra.scale.set(0.5,0.3,1); tierra.position.y=0.006; suelo.add(tierra);
+    // el ovalo de tierra se corre y se alarga al Este para que la cupula no quede pisando el vacio
+    tierra.rotation.x=-Math.PI/2; tierra.scale.set(0.70,0.32,1); tierra.position.set(0.18,0.006,0); suelo.add(tierra);
     const caminoMat=new THREE.MeshLambertMaterial({color:0xcdb48c});
-    const camino=new THREE.Mesh(new THREE.PlaneGeometry(0.75,0.06),caminoMat);
-    camino.rotation.x=-Math.PI/2; camino.position.y=0.009; suelo.add(camino);
+    const camino=new THREE.Mesh(new THREE.PlaneGeometry(1.30,0.06),caminoMat);
+    camino.rotation.x=-Math.PI/2; camino.position.set(0.18,0.009,0); suelo.add(camino);
     const ramal=new THREE.Mesh(new THREE.PlaneGeometry(0.06,0.14),caminoMat);
     ramal.rotation.x=-Math.PI/2; ramal.position.set(0,0.009,0.08); suelo.add(ramal);
   }
@@ -653,7 +654,11 @@ function makeLaSilla(){
   // --- CÚPULA 3,6 m (como la maqueta): dos torres cilíndricas de chapa acanalada con cúpula,
   //     pasarela con baranda arriba de cada una y un puente entre ambas
   {
-    const g=diorama(LS_PX0,LS_PY0+130); g.scale.setScalar(1.45);   // cúpula 3,6 m al Este, mas alta y completa
+    // Medidas reales de ESO: el recinto del 3,6 m mide 41,2 m de alto por 31,1 m de diametro,
+    // y el del NTT 18 m. O sea el 3,6 m es mas del doble de alto que el NTT, y su cupula es ancha:
+    // el diametro es 0,75 veces la altura. Antes la torre era angosta (0,58) y parecia un silo,
+    // y al agrandarla se habia metido encima del edificio de control del NTT. Va mas al Este.
+    const g=diorama(LS_PX0,LS_PY0+240); g.scale.setScalar(1.6);
     const CH=metalT(70,3,'#e6e9ee'), CHd=new THREE.MeshLambertMaterial({color:0xf0f2f5});
     const torre=(x,r,h)=>{
       const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h+SK,40,1,true),CH); c.position.set(x,(h-SK)/2,0); g.add(c);
@@ -669,7 +674,8 @@ function makeLaSilla(){
       for(const s of [-1,1]){const rr=new THREE.Mesh(new THREE.SphereGeometry(r*1.04,2,20,Math.PI/2+s*0.22-0.015,0.03,0,Math.PI/2),M.gr);rr.position.set(x,yd,0);g.add(rr);}
       return yd;
     };
-    const xa=-0.09, ra=0.085, ha=0.2, xb=0.1, rb=0.07, hb=0.18;
+    // la grande es la del 3,6 m; la chica de al lado es el CAT, que de verdad es mucho menor
+    const xa=-0.115, ra=0.115, ha=0.195, xb=0.105, rb=0.062, hb=0.10;
     torre(xa,ra,ha); torre(xb,rb,hb);
     // puente entre las torres, con barandas
     const y=hb-0.02, x0=xa+ra*0.98, x1=xb-rb*0.98;
@@ -956,12 +962,15 @@ function build(){
   // días de cumbre angosta, el observatorio salía desparejo y parecía otro cerro distinto.
   // Se hunde un poco (menos que el zócalo de 0,10) para que en las cumbres angostas no se vea aire bajo los extremos.
   const LS_HUNDE=0.06;
+  const LS_CX=(()=>{const b=new THREE.Box3().setFromObject(makeLaSilla());return (b.min.x+b.max.x)/2;})();
   const yAt=x=>{const f=Math.min(N-1,Math.max(0,(x-X0)/DX)),i0=Math.floor(f),i1=Math.min(N-1,i0+1),t=h.temperature_2m[i0]+(h.temperature_2m[i1]-h.temperature_2m[i0])*(f-i0);return Math.max(0.05,(t+TBASE)*TS);};
   for(const k in byDay){
     const ii=byDay[k]; if(ii.length<6)continue;
     let mx=ii[0]; for(const i of ii) if(h.temperature_2m[i]>h.temperature_2m[mx])mx=i;
     const x0=xOf(mx), y0=yAt(x0), tpl=makeLaSilla(), ls=tpl.clone();
-    ls.position.set(x0,y0-LS_HUNDE,(ZT0+ZT1)/2);
+    // la maqueta no es simetrica (la cupula del 3,6 m esta al Este), asi que se corre para que
+    // quede centrada en la cumbre; si no, el extremo Este cae por la ladera y flota.
+    ls.position.set(x0-LS_CX,y0-LS_HUNDE,(ZT0+ZT1)/2);
     world.add(ls);
   }
 
