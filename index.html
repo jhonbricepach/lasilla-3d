@@ -16,6 +16,16 @@ h1{font-size:16px;margin:0}
 #bot{position:fixed;left:0;right:0;bottom:0;padding:18px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#070b1400,#070b14f5 22%)}
 #when{font-weight:600;margin-bottom:6px;font-size:15px}
 #info{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
+/* la fila de probabilidad por dia: solo dice algo cuando hay algo que decir */
+#prob{font-size:12px;opacity:.85;margin-bottom:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+#prob b{font-weight:600}
+#prob .pd{background:#111a2ccc;border-radius:6px;padding:2px 7px;white-space:nowrap}
+#prob .pd i{font-style:normal;opacity:.65;margin-left:4px}
+/* lo medido por la estacion de ESO en el cerro: va aparte del pronostico, con borde verde */
+#esoHead{font-size:11px;opacity:.75;margin:2px 0 4px;display:flex;gap:6px;align-items:baseline}
+#esoHead b{color:#4ade80;font-weight:600}
+#eso{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:6px}
+#eso .k{border-left:3px solid #4ade80}
 .k{background:#111a2ccc;border-radius:8px;padding:5px 8px}
 .k b{display:block;font-size:17px;white-space:nowrap}
 .k span{font-size:11px;opacity:.7}
@@ -54,9 +64,10 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 #tMin{font-size:28px;font-weight:600;color:#8fb4ff;line-height:1}
 #tBig small{font-size:12px;opacity:.6;margin-left:-6px}
 #tSky{font-size:16px;margin-bottom:10px;opacity:.95}
-#tRow{display:flex;gap:8px}
-#tRow>div{flex:1;background:#111a2ccc;border-radius:10px;padding:8px 6px;text-align:center}
-#tRow b{display:block;font-size:19px;font-weight:700;white-space:nowrap}
+#tRow{display:flex;gap:6px;flex-wrap:wrap}
+#tRow>div{flex:1;min-width:56px;background:#111a2ccc;border-radius:10px;padding:8px 4px;text-align:center}
+/* con cinco casillas el texto ya no cabe a 19 px en un telefono: se ajusta al ancho */
+#tRow b{display:block;font-size:clamp(13px,4.1vw,19px);font-weight:700;white-space:nowrap}
 #tRow span{font-size:11px;opacity:.65}
 #tSkip{pointer-events:auto;margin-top:12px;width:100%;background:#18243d;min-height:46px;font-size:15px}
 #tourBtn{position:fixed;z-index:14;left:10px;top:78px;display:none;
@@ -83,8 +94,8 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
   #leg i{width:8px;height:8px;margin-right:3px}
   #bot{padding:14px 8px calc(6px + env(safe-area-inset-bottom))}
   #when{font-size:13px;margin-bottom:4px}
-  #info{display:flex;overflow-x:auto;gap:4px;margin-bottom:4px;scrollbar-width:none}
-  #info::-webkit-scrollbar{display:none}
+  #info,#eso{display:flex;overflow-x:auto;gap:4px;margin-bottom:4px;scrollbar-width:none}
+  #info::-webkit-scrollbar,#eso::-webkit-scrollbar{display:none}
   .k{flex:none;padding:2px 7px;border-radius:6px}
   .k b{font-size:13px}
   .k span{font-size:9.5px;display:block;white-space:nowrap}
@@ -115,6 +126,9 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
 <div id="bot">
   <div id="when">—</div>
   <div id="info"></div>
+  <div id="prob">—</div>
+  <div id="esoHead" hidden><b>Medido ahora en el cerro</b> <span id="esoT">—</span></div>
+  <div id="eso" hidden></div>
   <input type="range" id="hr" min="0" max="119" value="0" aria-label="Hora">
   <div id="hours" aria-label="Horas"></div>
   <div id="views"><button data-v="3d" class="on">3D</button><button data-v="frente">Frente</button><button data-v="arriba">Arriba</button><button data-v="dia">Día</button><button data-v="auto">Auto</button><button id="satBtn">Sat<span class="lg">élite</span></button></div>
@@ -144,6 +158,7 @@ button.on{background:#28c8ff;color:#06101e;font-weight:600}
     <div><b id="tG">—</b><span>ráfaga máx</span></div>
     <div><b id="tC">—</b><span>nubes</span></div>
     <div><b id="tR">—</b><span>lluvia</span></div>
+    <div><b id="tP">—</b><span id="tPl">prob.</span></div>
   </div>
   <button id="tSkip">Ver el gráfico completo ✕</button>
 </div>
@@ -159,13 +174,13 @@ const LAT=-29.254, LON=-70.740, ELEV=2294;
 const CLV=[700,650,600,550,500,400,300,250,200];
 const CLV_KM={700:3.0,650:3.6,600:4.2,550:4.9,500:5.6,400:7.2,300:9.2,250:10.4,200:11.8};
 const API='https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+'&elevation='+ELEV+
-  '&hourly=temperature_2m,precipitation,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day,'+
+  '&hourly=temperature_2m,precipitation,precipitation_probability,rain,showers,snowfall,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_gusts_10m,wind_direction_10m,is_day,'+
   CLV.map(l=>'cloud_cover_'+l+'hPa').join(',')+
   '&wind_speed_unit=kmh&timezone=America%2FSantiago&past_days=1&forecast_days=5';
 // promedio de varios modelos (como hace meteoblue): ECMWF + GFS + CMA fue el que más se pareció
 // al meteograma de meteoblue para La Silla (máx./mín. ±1 °C, viento y ráfagas ±3 km/h)
 const MODELS=['ecmwf_ifs025','gfs_seamless','cma_grapes_global'];
-const HV=['temperature_2m','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','wind_speed_10m','wind_gusts_10m','wind_direction_10m','is_day'].concat(CLV.map(l=>'cloud_cover_'+l+'hPa'));
+const HV=['temperature_2m','precipitation','precipitation_probability','rain','showers','snowfall','cloud_cover_low','cloud_cover_mid','cloud_cover_high','wind_speed_10m','wind_gusts_10m','wind_direction_10m','is_day'].concat(CLV.map(l=>'cloud_cover_'+l+'hPa'));
 // como en meteoblue: el gráfico parte unas 13 horas antes de la hora actual (se ve parte del día anterior)
 const PAST_H=13;
 function trimPast(j){
@@ -1079,6 +1094,14 @@ function nowIndex(){
   const i=data.hourly.time.indexOf(k); return i<0?0:i;
 }
 function card(v,l){return '<div class="k"><b>'+v+'</b><span>'+l+'</span></div>';}
+// Que caeria: la nieve manda sobre todo, y entre agua liquida se distingue el chubasco
+// (celda convectiva, corto y fuerte) de la lluvia pareja. Open-Meteo los entrega por separado.
+function tipoPrec(nieve,chub,lluv){
+  if(nieve>0.02) return 'nieve';
+  if(chub>lluv&&chub>0.02) return 'chubascos';
+  if(lluv>0.02||chub>0.02) return 'lluvia';
+  return 'precipitación';
+}
 function setHour(i,move){
   const h=data.hourly; i=Math.max(0,Math.min(N-1,i));
   cur=i; $('hr').value=i; cursor.position.x=xOf(i);
@@ -1104,6 +1127,9 @@ function setHour(i,move){
     card(RUMBO[Math.round(dir/22.5)%16]+' '+Math.round(dir)+'°','Dirección (desde)')+
     card(Math.round(h.cloud_cover_low[i])+'/'+Math.round(h.cloud_cover_mid[i])+'/'+Math.round(h.cloud_cover_high[i])+'%','Nubes baja/media/alta')+
     card(h.precipitation[i].toFixed(1)+' mm','Lluvia · estado '+est)+
+    (h.precipitation_probability[i]>=1
+      ? card(Math.round(h.precipitation_probability[i])+'%','Prob. '+tipoPrec(h.snowfall[i],h.showers[i],h.rain[i]))
+      : '')+
     card(mi.phase,mi.phaseL)+
     card(mi.when,'Luna · '+mi.whenL);
 }
@@ -1199,6 +1225,66 @@ function setView(v){
 function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();if(data)setView(view);}
 addEventListener('resize',resize);
 
+// ---- Lo que mide la estacion de ESO en el cerro (MeteoMonitor del DIMM, se actualiza cada 2 min) ----
+// La pagina de ESO no manda cabecera CORS, asi que desde github.io el navegador no la puede leer
+// directo. Se intenta igual (por si algun dia la agregan) y si no, se pasa por un lector publico.
+// Si las dos fallan, la fila simplemente no se muestra: el pronostico no depende de esto.
+const ESO_URL='https://www.ls.eso.org/lasilla/dimm/meteo_light.html';
+const ESO_VIA=['https://www.ls.eso.org/lasilla/dimm/meteo_light.html','https://r.jina.ai/https://www.ls.eso.org/lasilla/dimm/meteo_light.html'];
+// Deja el texto plano, venga como HTML crudo o como la tabla en markdown del lector
+function esoPlano(s){
+  return s.replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
+          .replace(/<[^>]*>/g,' ')
+          .replace(/&#0?32;|&nbsp;/g,' ')
+          .replace(/&#x[0-9a-fA-F]+;|&[a-z]+;/g,' ')
+          .replace(/\s+/g,' ');
+}
+function esoVal(txt,etiqueta){
+  const m=new RegExp(etiqueta+'\\s*:?\\s*\\|?\\s*(-?\\d+(?:\\.\\d+)?)','i').exec(txt);
+  return m?parseFloat(m[1]):null;
+}
+function esoParse(raw){
+  const txt=esoPlano(raw);
+  if(!/Humidity/i.test(txt))return null;
+  const ut=/UT\s*:?\s*\|?\s*(\d{4}-\d\d-\d\d)\s*\|?\s*(\d\d:\d\d)/.exec(txt);
+  return {
+    hum:esoVal(txt,'Humidity'), temp:esoVal(txt,'Temperature'), rocio:esoVal(txt,'Dew Point'),
+    pres:esoVal(txt,'Atm\\. Pressure'), nub:esoVal(txt,'Clouds'), sol:esoVal(txt,'Sun Altitude'),
+    seeing:esoVal(txt,'DIMM Seeing'),
+    ut:ut?ut[1]+' '+ut[2]+' UT':null
+  };
+}
+let esoDirecto=true;   // el intento directo se hace una sola vez: si no hay CORS, no se insiste
+async function esoCargar(){
+  for(const u of ESO_VIA){
+    if(u===ESO_VIA[0]&&!esoDirecto)continue;
+    try{
+      const r=await fetch(u+(u.indexOf('?')<0?'?':'&')+'z='+Date.now(),{cache:'no-store'});
+      if(!r.ok){if(u===ESO_VIA[0])esoDirecto=false; continue;}
+      const p=esoParse(await r.text());
+      if(p&&p.hum!=null)return p;
+    }catch(e){ if(u===ESO_VIA[0])esoDirecto=false; }
+  }
+  return null;
+}
+function esoPanel(p){
+  if(!p){$('eso').hidden=true;$('esoHead').hidden=true;return;}
+  const n=(v,d)=>v==null?'—':v.toFixed(d);
+  // El pirgeometro mide cuanta radiacion infrarroja baja del cielo: mas negativo = cielo mas limpio y frio.
+  const cielo=p.nub==null?'':p.nub<-100?' · cielo despejado':p.nub<-60?' · algo de nube':' · nublado';
+  $('eso').innerHTML=
+    card(n(p.temp,1)+' °C','Temperatura medida')+
+    card(n(p.hum,0)+' %','Humedad')+
+    card(n(p.rocio,1)+' °C','Punto de rocío')+
+    card(n(p.pres,1)+' hPa','Presión')+
+    (p.nub!=null?card(n(p.nub,1)+' W/m²','Pirgeómetro'+cielo):'')+
+    (p.sol!=null?card(n(p.sol,0)+'°','Altura del Sol'):'')+
+    (p.seeing!=null?card(n(p.seeing,2)+'″','Seeing DIMM'):'');
+  $('esoT').textContent=p.ut?('ESO · '+p.ut):'ESO';
+  $('eso').hidden=false; $('esoHead').hidden=false;
+}
+async function esoTick(){ esoPanel(await esoCargar()); }
+
 async function load(first){
   try{
     let r=await fetch(API+'&models='+MODELS.join(',')), multi=true;
@@ -1214,6 +1300,7 @@ async function load(first){
     else if(narrow())$('tourBtn').style.display='block';
     const n=new Date();
     $('upd').textContent='2294 m · actualizado '+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')+(multi?' · promedio ECMWF+GFS+CMA':' · modelo Open-Meteo');
+    probPanel();
     msg.hidden=true;
   }catch(e){
     if(first||!data){msg.hidden=false;msg.textContent='No se pudo obtener el pronóstico ('+e.message+'). Reintentando en 1 minuto…';setTimeout(()=>load(true),60000);}
@@ -1221,6 +1308,7 @@ async function load(first){
 }
 
 
+esoTick(); setInterval(esoTick,120000);   // la estacion publica un dato nuevo cada 2 min
 $('hr').addEventListener('input',e=>setHour(+e.target.value));
 document.querySelectorAll('#views button[data-v]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.v)));
 addEventListener('keydown',e=>{if(!data)return;if(e.key==='ArrowRight')setHour(cur+1);if(e.key==='ArrowLeft')setHour(cur-1);});
@@ -1305,8 +1393,21 @@ function tourData(){
       w:Math.max(...ii.map(i=>h.wind_speed_10m[i])), g:Math.max(...ii.map(i=>h.wind_gusts_10m[i])),
       c:nub.reduce((a,b)=>a+b,0)/nub.length,
       r:ii.reduce((a,i)=>a+h.precipitation[i],0),
+      p:Math.max(...ii.map(i=>h.precipitation_probability[i]||0)),
+      tipo:tipoPrec(ii.reduce((a,i)=>a+h.snowfall[i],0),ii.reduce((a,i)=>a+h.showers[i],0),ii.reduce((a,i)=>a+h.rain[i],0)),
       mid:ii[Math.min(13,ii.length-1)]};
   });
+}
+// Los 5 dias de un vistazo: solo se nombran los que tienen alguna probabilidad.
+function probPanel(){
+  if(!data){return;}
+  const ds=tourData().filter(d=>d.p>=1);
+  if(!ds.length){ $('prob').innerHTML='<span class="pd">Sin probabilidad de precipitación en 5 días</span>'; return; }
+  $('prob').innerHTML='<b>Prob. 5 días:</b>'+ds.map(d=>{
+    const dt=dayOf(d.k+'T12:00'), col=d.p>=60?'#ef4444':d.p>=30?'#3b82f6':'#4ade80';
+    return '<span class="pd">'+DIAS[dt.getDay()]+' '+dt.getDate()+
+      ' <b style="color:'+col+'">'+Math.round(d.p)+'%</b><i>'+d.tipo+'</i></span>';
+  }).join('');
 }
 function tourPanel(d){
   const dt=dayOf(d.k+'T12:00'), ms=d.w/3.6, mg=d.g/3.6;
@@ -1315,11 +1416,14 @@ function tourPanel(d){
   $('tMax').textContent=Math.round(d.max)+'°'; $('tMin').textContent=Math.round(d.min)+'°';
   const cielo=d.c<15?'Despejado':d.c<40?'Algo nublado':d.c<70?'Parcial nublado':'Nublado';
   const viento=ms>WIND_HI?' · viento fuerte':ms>=WIND_MID?' · viento moderado':'';
-  $('tSky').textContent=cielo+(d.r>=0.2?' · lluvia '+d.r.toFixed(1)+' mm':'')+viento;
+  $('tSky').textContent=cielo+(d.r>=0.2?' · '+d.tipo+' '+d.r.toFixed(1)+' mm':'')+viento;
   $('tW').textContent=Math.round(d.w)+' km/h'; $('tG').textContent=Math.round(d.g)+' km/h';
   $('tW').style.color=ms>WIND_HI?'#ef4444':ms>=WIND_MID?'#3b82f6':'#4ade80';
   $('tG').style.color=mg>WIND_HI?'#ef4444':mg>=WIND_MID?'#3b82f6':'#4ade80';
   $('tC').textContent=Math.round(d.c)+'%'; $('tR').textContent=d.r.toFixed(1)+' mm';
+  $('tP').textContent=d.p>=1?Math.round(d.p)+'%':'—';
+  $('tPl').textContent=d.p>=1?'prob. '+d.tipo:'sin probabilidad';
+  $('tP').style.color=d.p>=60?'#ef4444':d.p>=30?'#3b82f6':'#4ade80';
 }
 function tourStep(k){
   if(k>=tour.days.length){tourEnd();return;}
