@@ -1235,28 +1235,91 @@ function resize(){renderer.setSize(innerWidth,innerHeight,false);cam.aspect=inne
 addEventListener('resize',resize);
 
 // ---- Lo que mide la estacion de ESO en el cerro (MeteoMonitor del DIMM, se actualiza cada 2 min) ----
-// De donde salen estos numeros: una tarea del repositorio (.github/workflows/estacion.yml)
-// lee la estacion de La Silla cada diez minutos y deja el resultado aqui. No se lee a ESO
-// desde el navegador porque su servidor no manda la cabecera CORS que el navegador exige, y
-// porque se cae a ratos: el 17 de diciembre de 2026 estuvo horas sin responder, y entonces
-// esta fila no cargaba en el celular y en el computador tardaba y se caia igual.
-// Leyendolo del lado del servidor eso ya no pasa, y si ESO esta caido se conserva el ultimo
-// dato bueno, con su hora a la vista, que es mas util que una fila vacia.
+// De donde salen estos numeros, en orden de preferencia:
+//
+//  1. La rama "datos" de este repositorio. Una tarea (.github/workflows/estacion.yml) lee
+//     la estacion cada diez minutos del lado del servidor y deja el resultado ahi. Es el
+//     camino bueno: sin CORS que esquivar y sin depender de nadie mas.
+//  2. Si esa rama no esta (la tarea no ha corrido), se cae de vuelta a leer a ESO desde el
+//     navegador. ESO no manda la cabecera CORS que el navegador exige, asi que hay que
+//     pasar por un lector publico ajeno. Funciona, pero depende de un tercero.
+//     Primero el monitor del cerro, que trae todo; si esta caido, el archivo cientifico,
+//     que vive en otro servidor y trae lo basico.
+//
+// El 17 de diciembre de 2026 el servidor del monitor, www.ls.eso.org, estuvo mas de tres
+// horas sin aceptar siquiera la conexion. Con un solo camino la fila no cargaba: en el
+// celular no aparecia nunca y en el computador tardaba y fallaba igual. Por eso ahora son
+// tres, cada uno con su plazo, para que un servidor caido no deje la pagina colgada.
 const ESO_JSON='https://raw.githubusercontent.com/jhonbricepach/lasilla-3d/datos/estacion.json';
-async function esoCargar(){
-  try{
-    const r=await fetch(ESO_JSON+'?z='+Math.floor(Date.now()/60000),{cache:'no-store'});
-    if(!r.ok)return null;
-    const p=await r.json();
-    return (p&&p.temp!=null&&p.hum!=null)?p:null;
-  }catch(e){ return null; }
+const ESO_LECTOR='https://r.jina.ai/';
+const ESO_MONITOR='https://www.ls.eso.org/lasilla/dimm/meteo_light.html';
+
+// Con plazo propio: si un servidor no contesta, se corta y se prueba el siguiente.
+async function esoFetch(url,ms){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+  try{ return await fetch(url,{cache:'no-store',signal:c.signal}); }
+  finally{ clearTimeout(t); }
 }
-// Cuanto hace que se midio. La tarea corre cada 10 min, asi que lo normal son 0 a 15.
+
+// Deja el texto plano, venga como HTML crudo o como la version en markdown del lector
+function esoPlano(s){
+  return s.replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
+          .replace(/<[^>]*>/g,' ')
+          .replace(/&#0?32;|&nbsp;/g,' ')
+          .replace(/&#x[0-9a-fA-F]+;|&[a-z]+;/g,' ')
+          .replace(/\s+/g,' ');
+}
+function esoVal(txt,etiqueta){
+  const m=new RegExp(etiqueta+'\\s*:?\\s*\\|?\\s*(-?\\d+(?:\\.\\d+)?)','i').exec(txt);
+  return m?parseFloat(m[1]):null;
+}
+function esoDelMonitor(raw){
+  const txt=esoPlano(raw);
+  if(!/Humidity/i.test(txt))return null;
+  const ut=/UT\s*:?\s*\|?\s*(\d{4}-\d\d-\d\d)\s*\|?\s*(\d\d:\d\d)/.exec(txt);
+  const p={hum:esoVal(txt,'Humidity'), temp:esoVal(txt,'Temperature'), rocio:esoVal(txt,'Dew Point'),
+           pres:esoVal(txt,'Atm\\. Pressure'), nub:esoVal(txt,'Clouds'), sol:esoVal(txt,'Sun Altitude'),
+           seeing:esoVal(txt,'DIMM Seeing'), ut:ut?ut[1]+' '+ut[2]:null};
+  return (p.temp!=null&&p.hum!=null)?p:null;
+}
+// El archivo cientifico entrega CSV. Se pide una ventana corta para que la ultima fila
+// sea de verdad la ultima: si hay mas filas que el tope, ESO corta por el principio.
+function esoArchivoURL(){
+  const z=t=>new Date(t).toISOString().slice(0,19);
+  const h=Date.now();
+  return 'https://archive.eso.org/wdb/wdb/asm/meteo_lasilla/query?wdbo=csv/download'+
+         '&max_rows_returned=120&tab_press=on&tab_rhum=on&tab_temp1=on&tab_tempdew1=on'+
+         '&start_date='+z(h-45*60000)+'..'+z(h+3600000);
+}
+function esoDelArchivo(raw){
+  // columnas: fecha, presion, presion normalizada, temp 30m, temp 2m, temp suelo, rocio 2m, humedad 2m, ...
+  const f=raw.split('\n').filter(l=>/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d,/.test(l.trim()));
+  if(!f.length)return null;
+  const c=f[f.length-1].trim().split(','), n=i=>c[i]&&c[i].trim()!==''?parseFloat(c[i]):null;
+  const p={ut:c[0].replace('T',' ').slice(0,16), pres:n(1), temp:n(4), rocio:n(6), hum:n(7),
+           nub:null, sol:null, seeing:null};
+  return (p.temp!=null&&p.hum!=null)?p:null;
+}
+async function esoCargar(){
+  try{                                   // 1. lo que dejo la tarea del repositorio
+    const r=await esoFetch(ESO_JSON+'?z='+Math.floor(Date.now()/60000),8000);
+    if(r.ok){const p=await r.json(); if(p&&p.temp!=null&&p.hum!=null)return p;}
+  }catch(e){}
+  for(const [url,leer] of [[ESO_MONITOR,esoDelMonitor],[esoArchivoURL(),esoDelArchivo]]){
+    try{                                 // 2. respaldo: ESO a traves del lector publico
+      const r=await esoFetch(ESO_LECTOR+url,12000);
+      if(!r.ok)continue;
+      const p=leer(await r.text());
+      if(p)return p;
+    }catch(e){}
+  }
+  return null;
+}
+// Cuanto hace que se midio. Por el camino bueno lo normal son 0 a 15 min.
 function esoEdad(ut){
   if(!ut)return null;
   const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(ut); if(!m)return null;
-  const t=Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
-  return Math.round((Date.now()-t)/60000);
+  return Math.round((Date.now()-Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]))/60000);
 }
 function esoPanel(p){
   if(!p){$('eso').hidden=true;$('esoHead').hidden=true;return;}
