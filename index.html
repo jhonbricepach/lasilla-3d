@@ -1301,21 +1301,34 @@ function esoDelArchivo(raw){
   return (p.temp!=null&&p.hum!=null)?p:null;
 }
 async function esoCargar(){
-  try{                                   // 1. lo que dejo la tarea del repositorio
+  // La tarea del repositorio deberia dejar algo nuevo cada diez minutos, pero GitHub
+  // atrasa mucho los horarios en las cuentas gratis: en la practica corre cada varias
+  // horas. Asi que lo del repositorio solo vale si es reciente; si no, se va a leer en
+  // vivo y lo del repositorio queda de ultimo recurso, mejor que nada.
+  let viejo=null;
+  try{
     const r=await esoFetch(ESO_JSON+'?z='+Math.floor(Date.now()/60000),8000);
-    if(r.ok){const p=await r.json(); if(p&&p.temp!=null&&p.hum!=null)return p;}
+    if(r.ok){
+      const p=await r.json();
+      if(p&&p.temp!=null&&p.hum!=null){
+        const e=esoEdad(p.ut);
+        if(e!=null&&e<=25) return p;
+        viejo=p;
+      }
+    }
   }catch(e){}
-  for(const [url,leer] of [[ESO_MONITOR,esoDelMonitor],[esoArchivoURL(),esoDelArchivo]]){
-    try{                                 // 2. respaldo: ESO a traves del lector publico
-      const r=await esoFetch(ESO_LECTOR+url,12000);
+  for(const par of [[ESO_MONITOR,esoDelMonitor],[esoArchivoURL(),esoDelArchivo]]){
+    try{
+      const sep=par[0].indexOf('?')<0?'?':'&';
+      const r=await esoFetch(ESO_LECTOR+par[0]+sep+'z='+Math.floor(Date.now()/300000),12000);
       if(!r.ok)continue;
-      const p=leer(await r.text());
+      const p=par[1](await r.text());
       if(p)return p;
     }catch(e){}
   }
-  return null;
+  return viejo;
 }
-// Cuanto hace que se midio. Por el camino bueno lo normal son 0 a 15 min.
+// Cuanto hace que se midio, en minutos.
 function esoEdad(ut){
   if(!ut)return null;
   const m=/(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/.exec(ut); if(!m)return null;
