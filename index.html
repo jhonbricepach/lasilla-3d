@@ -1548,10 +1548,10 @@ const GIBS='https://gibs.earthdata.nasa.gov/';   // solo para las costas, que si
 const NOAA='https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/ssa/';
 const NOAA_LON0=-75.0;              // longitud bajo el satelite (GOES-East)
 const NOAA_W0=1800, NOAA_H0=1052;   // a 1800 px de ancho; la franja blanca del pie no es imagen
-// Nadir y radianes por pixel. NOAA no publica la geometria del recorte, asi que se midio
-// ajustando una elipse al limbo de la Tierra (el borde negro) en una imagen de 1800 px:
-// centro en (477,9 , -324,6) y 1,123e-4 rad/pixel. Comprobado sobre la linea de costa.
-const NOAA_CC=477.871, NOAA_CR=-324.560, NOAA_PX=0.000112308;
+// Nadir y radianes por pixel. NOAA no publica la geometria del recorte: se midio calzando la
+// costa y las fronteras que trae dibujadas la foto con las de Natural Earth. La medida anterior,
+// hecha sobre el borde del globo, dejaba todo corrido unos 26 km.
+const NOAA_CC=472.9, NOAA_CR=-329.8, NOAA_PX=0.000112;
 const REQ=6378137, RPOL=6356752.31414, SATH=42164160;
 const SAT_DLAT=1.0, SAT_DLON=1.0/Math.cos(LAT*Math.PI/180);   // recuadro de ~222 × 222 km
 const SAT_BOX=[LAT-SAT_DLAT,LON-SAT_DLON,LAT+SAT_DLAT,LON+SAT_DLON];
